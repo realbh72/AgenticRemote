@@ -1,6 +1,6 @@
 # AgenticRemote: project plan
 
-Status: draft 2, 2027-01-01. Nothing is built yet. Items marked **Proposed** are defaults that can still be changed.
+Status: draft 3, 2027-01-01. Nothing is built yet. Items marked **Proposed** are defaults that can still be changed.
 
 ## 1. What we are building
 
@@ -174,7 +174,7 @@ This limits the design, so it is settled up front.
 
 - Anthropic does not allow third-party developers to offer Claude.ai login in their own applications, or to collect, store or pass on those credentials. Its terms do allow a person to sign in to the **unmodified** Claude Code binary with their own subscription.
 - **Rule:** AgenticRemote launches the official CLI that the user installed and signed in to. It never shows its own Claude login, never reads credential files and never proxies model traffic. The same rule applies to every agent.
-- Anthropic tells developers building products to use API keys. Before any public or paid release, the intended Claude setup should be confirmed with Anthropic.
+- Anthropic tells developers building products to use API keys. The project is open source and users bring their own CLI and login, but the intended Claude setup should still be confirmed with Anthropic before the first public release.
 - Anthropic's support page currently says `claude -p` draws from subscription limits when signed in with a plan. This has changed before.
 - Claude's name and logo cannot be part of our branding. "Runs Claude Code" in plain text is fine.
 
@@ -242,7 +242,6 @@ Small throwaway experiments. Any failure changes the plan before real code exist
 - [ ] Click a named button through the accessibility tree on Windows and on Linux X11.
 - [ ] Build one Expressive screen in Compose for Android, desktop and web. On web, check load time, typing and a screen reader.
 - [ ] Build a screen map from the window list and accessibility tree on both systems.
-- [ ] On GNOME and KDE Wayland, check whether portal consent survives a reboot.
 
 **Done when:** each item has a written yes or no.
 
@@ -259,11 +258,11 @@ Codex adapter and the generic ACP adapter.
 **Done when:** the M1 and M2 demonstrations pass with Claude, Codex and one ACP agent, with no agent-specific code in the app.
 
 ### M4: desktop apps and notifications
-Packaged Windows and Linux apps, larger-screen layouts, and Android notifications.
+Packaged Windows and Linux apps, larger-screen layouts, and Android notifications. Notifications use the app's own connection to the host first, so no Google service or central server is required.
 **Done when:** a locked Android phone is notified of an approval and it can be answered in two taps.
 
 ### M5: wider reach
-Wayland desktop control, encrypted relay, installers, automatic updates and an external security review.
+Wayland desktop control (starting with whether portal consent survives a reboot on GNOME and KDE), encrypted relay, installers, automatic updates and an external security review.
 **Done when:** someone else can install and pair it without help.
 
 ### Later
@@ -291,13 +290,21 @@ Live screen view and manual takeover, voice input, scheduled tasks, passing work
 | A vendor ships the same thing | Stay vendor-neutral and strongest on Linux |
 | Too much scope for a small team | M1 uses one agent and one app codebase, with nothing later started before it works |
 
-## 10. Open questions
+## 10. Decisions and open questions
 
-1. Personal tool, open source project or paid product? **Proposed:** open source, built for personal use first. This affects section 4 most.
-2. Is Tailscale acceptable for the first version? **Proposed:** yes.
-3. Should the agent share your screen or have its own? **Proposed:** your screen on Windows, a choice on Linux.
-4. Which Linux desktop is used day to day, and is it X11 or Wayland? This could move Wayland earlier.
-5. Should written summaries appear automatically or only when asked? **Proposed:** only when asked, because they use AI allowance. The screen map is always live.
+### Decided
+
+| Date | Decision | Effect |
+|---|---|---|
+| 2027-01-01 | The project is open source | No required central service, no secrets in the repository, and contributor documents before the first public release |
+| 2027-01-01 | The main Linux host runs X11 | X11 is the first Linux target. Wayland moves out of M0 and stays in M5 |
+| 2027-01-01 | Tailscale is acceptable for the first version | No relay is needed until M5 |
+
+### Still open
+
+1. Which licence? **Proposed:** Apache-2.0, which is permissive and includes a patent grant. AGPL-3.0 is the alternative if modified versions offered as a service should have to share their source.
+2. Should the agent share your screen or have its own? **Proposed:** your screen on Windows, a choice on Linux.
+3. Should written summaries appear automatically or only when asked? **Proposed:** only when asked, because they use AI allowance. The screen map is always live.
 
 ## 11. Sources
 
