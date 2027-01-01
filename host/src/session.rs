@@ -406,9 +406,11 @@ fn describe(name: &str, input: &Value) -> Value {
         "WebSearch" => (text("query"), String::new()),
         "Task" | "Agent" => (text("description"), String::new()),
         _ if name.starts_with(screen::PREFIX) => {
-            let what = ["name", "path", "text"].iter().map(|k| text(k)).find(|t| !t.is_empty());
+            let what = ["name", "path", "text", "key", "title", "direction"];
+            let what = what.iter().map(|k| text(k)).find(|t| !t.is_empty());
             let typed = if input["name"].is_string() { text("text") } else { String::new() };
-            (what.unwrap_or_default(), typed)
+            let place = || input["x"].as_i64().zip(input["y"].as_i64()).map(|(x, y)| format!("{x}, {y}"));
+            (what.or_else(place).unwrap_or_default(), typed)
         }
         _ => {
             let all = serde_json::to_string_pretty(input).unwrap_or_default();
@@ -479,5 +481,17 @@ mod tests {
     fn edits_show_both_sides() {
         let d = describe("Edit", &json!({"file_path": "a.txt", "old_string": "x\ny", "new_string": "z"}));
         assert_eq!(d["preview"], "- x\n- y\n+ z\n");
+    }
+
+    #[test]
+    fn every_screen_action_says_what_it_will_do() {
+        for (tool, input, want) in [
+            ("press_key", json!({"key": "ctrl+s"}), "ctrl+s"),
+            ("click_at", json!({"x": 3, "y": 4}), "3, 4"),
+            ("focus_window", json!({"title": "Files"}), "Files"),
+            ("click", json!({"name": "Save"}), "Save"),
+        ] {
+            assert_eq!(describe(&format!("{}{tool}", screen::PREFIX), &input)["detail"], want);
+        }
     }
 }

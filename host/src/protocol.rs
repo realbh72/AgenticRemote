@@ -135,6 +135,8 @@ pub enum ToApp {
         folders: Vec<String>,
         sessions: Vec<Session>,
     },
+    /// Sent regularly, so the app notices a dead connection.
+    Beat,
     /// A message with this id was handled, so it need not be sent again.
     Received {
         id: String,

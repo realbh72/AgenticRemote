@@ -90,6 +90,9 @@ sealed interface ToApp {
         val folders: List<String>, val sessions: List<Session>,
     ) : ToApp
 
+    @Serializable @SerialName("beat")
+    data object Beat : ToApp
+
     @Serializable @SerialName("received")
     data class Received(val id: String) : ToApp
 

@@ -252,6 +252,7 @@ impl Live {
                         return self.send(&m).await;
                     }
                     self.socket.send(Message::Ping(Default::default())).await?;
+                    self.send(&ToApp::Beat).await?;
                 }
                 m = self.socket.recv() => {
                     quiet = 0;

@@ -40,7 +40,10 @@ kotlin {
             implementation("io.ktor:ktor-client-okhttp:3.6.3")
             implementation("androidx.activity:activity-compose:1.13.1")
         }
-        wasmJsMain.dependencies { implementation("io.ktor:ktor-client-js:3.6.3") }
+        wasmJsMain.dependencies {
+            implementation("io.ktor:ktor-client-js:3.6.3")
+            implementation("org.jetbrains.kotlinx:kotlinx-browser:0.5.0")
+        }
     }
 }
 
