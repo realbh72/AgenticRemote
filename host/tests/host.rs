@@ -69,11 +69,15 @@ fn start() -> Host {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(dir.join("work")).unwrap();
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    // Below the range used for outgoing connections. Inside it, another program
+    // can take the port first, or a connection can even reach itself.
+    let port = (0..)
+        .map(|_| {
+            20_000
+                + ((std::process::id() * 31 + NEXT.fetch_add(1, Ordering::Relaxed)) % 10_000) as u16
+        })
+        .find(|p| TcpListener::bind(("127.0.0.1", *p)).is_ok())
+        .unwrap();
     Host {
         child: launch(&dir, port),
         dir,

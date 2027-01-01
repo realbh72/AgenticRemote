@@ -45,7 +45,7 @@ private fun Approval(r: Request.Approval, enabled: Boolean, answer: (Decision) -
     if (r.detail.isNotBlank()) Text(r.detail, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
     r.app?.let { Text(stringResource(Res.string.in_app, it), style = MaterialTheme.typography.bodyLargeEmphasized) }
     if (r.preview.isNotBlank()) Code(r.preview)
-    if (r.why.isNotBlank() && r.app == null) Text(r.why, style = MaterialTheme.typography.bodyMedium)
+    if (r.why.isNotBlank() && r.why != r.detail && r.app == null) Text(r.why, style = MaterialTheme.typography.bodyMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Quiet(Res.string.deny, enabled, Modifier.weight(1f)) { answer(Decision.Deny) }
         Button({ answer(Decision.Once) }, Modifier.weight(1f).heightIn(min = 56.dp), enabled) {

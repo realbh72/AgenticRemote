@@ -76,6 +76,7 @@ pub struct Claude {
     stdin: ChildStdin,
     lines: mpsc::Receiver<Value>,
     errors: Arc<Mutex<String>>,
+    reader: tokio::task::JoinHandle<()>,
     next: u32,
 }
 
@@ -140,7 +141,7 @@ impl Claude {
         });
         let errors = Arc::new(Mutex::new(String::new()));
         let keep = errors.clone();
-        tokio::spawn(async move {
+        let reader = tokio::spawn(async move {
             let mut buf = [0; 4096];
             while let Ok(n @ 1..) = stderr.read(&mut buf).await {
                 let mut all = keep.lock().unwrap_or_else(|e| e.into_inner());
@@ -154,6 +155,7 @@ impl Claude {
             stdin,
             lines,
             errors,
+            reader,
             next: 0,
         })
     }
@@ -163,7 +165,11 @@ impl Claude {
         self.lines.recv().await
     }
 
-    pub fn errors(&self) -> String {
+    /// Why it ended, in its own words. Call this after `read` gives None.
+    pub async fn errors(&mut self) -> String {
+        // The last words can arrive just after the output closes. Something it
+        // started may keep this open for longer, so do not wait for ever.
+        let _ = tokio::time::timeout(Duration::from_secs(1), &mut self.reader).await;
         let all = self.errors.lock().unwrap_or_else(|e| e.into_inner());
         all.trim().into()
     }

@@ -136,7 +136,10 @@ impl Actor {
 
     /// Claude ended by itself.
     async fn exited(&mut self, busy: bool) {
-        let why = self.claude.as_ref().map(Claude::errors).unwrap_or_default();
+        let why = match &mut self.claude {
+            Some(c) => c.errors().await,
+            None => String::new(),
+        };
         if self.kill_at.take().is_some() {
             self.close().await;
             self.set(State::Stopped);
