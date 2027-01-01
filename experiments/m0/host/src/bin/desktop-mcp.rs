@@ -23,6 +23,8 @@ fn tools() -> Value {
             "name": {"type": "string"}, "text": {"type": "string"}}}},
         {"name": "type_text", "description": "Type text at the cursor, adding to what is there. Click the control first.",
          "inputSchema": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}},
+        {"name": "choose_file", "description": "Pick one of the user's attachments in the file dialog that is in front. Open the dialog first.",
+         "inputSchema": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string", "description": "Full path of the attachment"}}}},
         {"name": "screenshot", "description": "Picture of the screen, for things read_ui cannot see.",
          "inputSchema": {"type": "object", "properties": {}}},
     ])
@@ -42,12 +44,50 @@ fn check_app(app: Option<&str>) -> Res<()> {
     }
 }
 
+/// Only files the user attached may be handed to an app. Resolving the path first
+/// stops `..` and links from reaching anything else.
+fn attachment(path: &str) -> Res<String> {
+    let refused = "only files the user attached can be chosen";
+    let inbox = std::env::var("M0_INBOX").map_err(|_| refused)?;
+    let (inbox, file) = (
+        std::fs::canonicalize(inbox)?,
+        std::fs::canonicalize(path).map_err(|_| refused)?,
+    );
+    if !file.starts_with(&inbox) || !file.is_file() {
+        return Err(refused.into());
+    }
+    Ok(file.to_str().ok_or("unsupported file name")?.into())
+}
+
+const USE_CHOOSE_FILE: &str =
+    "a file dialog is open. Use choose_file with the full path of an attachment, or click Cancel";
+
+/// In a file dialog, only Cancel can be clicked. Otherwise a click on a listed
+/// file would get around the limit in `attachment`.
+fn check_file_dialog(d: &Desktop, n: &Node) -> Res<()> {
+    let open = d
+        .nodes()?
+        .iter()
+        .any(|f| f.role == "file chooser" && f.bus == n.bus);
+    if open && n.name != "Cancel" {
+        return Err(USE_CHOOSE_FILE.into());
+    }
+    Ok(())
+}
+
 fn target(d: &Desktop, args: &Value) -> Res<Node> {
-    let n = d.find(
-        args["name"].as_str().ok_or("name is required")?,
-        args["role"].as_str(),
-    )?;
+    let name = args["name"].as_str().ok_or("name is required")?;
+    let mut found = d.find(name, args["role"].as_str());
+    for _ in 0..5 {
+        if found.is_ok() {
+            break;
+        }
+        sleep(Duration::from_millis(200)); // It may still be opening.
+        found = d.find(name, args["role"].as_str());
+    }
+    let n = found?;
     check_app(Some(&n.app))?;
+    check_file_dialog(d, &n)?;
     Ok(n)
 }
 
@@ -62,7 +102,12 @@ fn run(d: &Desktop, name: &str, args: &Value) -> Res<Value> {
             let now = d
                 .find(&n.name, Some(&n.role))
                 .map_or("no longer visible".into(), |n| n.json().to_string());
-            text(format!("Clicked using {how}. Now: {now}"))
+            let dialog = d
+                .nodes()?
+                .iter()
+                .any(|f| f.role == "file chooser" && f.bus == n.bus);
+            let next = if dialog { USE_CHOOSE_FILE } else { "" };
+            text(format!("Clicked using {how}. Now: {now} {next}"))
         }
         "set_text" => {
             let n = target(d, args)?;
@@ -71,10 +116,22 @@ fn run(d: &Desktop, name: &str, args: &Value) -> Res<Value> {
             text(format!("Now: {}", d.find(&n.name, Some(&n.role))?.json()))
         }
         "type_text" => {
+            if d.file_dialog()?.is_some() {
+                return Err(USE_CHOOSE_FILE.into());
+            }
             let app = d.active_app()?;
             check_app(app.as_deref())?;
             d.type_text(args["text"].as_str().ok_or("text is required")?)?;
             text("Typed.".into())
+        }
+        "choose_file" => {
+            let path = attachment(args["path"].as_str().ok_or("path is required")?)?;
+            let dialog = d
+                .file_dialog()?
+                .ok_or("no file dialog is in front; open one first")?;
+            check_app(Some(&dialog.app))?;
+            d.choose_file(&path)?;
+            text(format!("Chosen. Screen now: {}", d.screen_map()?))
         }
         "screenshot" => {
             json!([{"type": "image", "mimeType": "image/png", "data": STANDARD.encode(d.screenshot()?)}])

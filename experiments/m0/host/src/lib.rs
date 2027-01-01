@@ -1,5 +1,5 @@
 //! Linux X11 desktop access: windows, accessibility tree, capture and input.
-use std::{collections::HashMap, error::Error, thread::sleep, time::Duration};
+use std::{cell::RefCell, collections::HashMap, error::Error, thread::sleep, time::Duration};
 
 use serde_json::{Value, json};
 use x11rb::{
@@ -20,6 +20,8 @@ const ACTION: &str = "org.a11y.atspi.Action";
 const STATE_CHECKED: u32 = 4;
 const STATE_FOCUSED: u32 = 12;
 const STATE_SHOWING: u32 = 25;
+/// Roles of things that are windows in their own right.
+const WINDOW_ROLES: [&str; 5] = ["frame", "dialog", "alert", "window", "file chooser"];
 const MAX_NODES: usize = 2000;
 
 #[derive(Clone, Debug)]
@@ -82,6 +84,14 @@ pub struct Desktop {
     size: (u16, u16),
     atoms: HashMap<&'static str, u32>,
     a11y: blocking::Connection,
+    /// Unused keys we have borrowed, and the character each one now types.
+    keys: RefCell<HashMap<u8, u32>>,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        let _ = self.release_keys();
+    }
 }
 
 impl Desktop {
@@ -112,13 +122,16 @@ impl Desktop {
             )?
             .body()
             .deserialize()?;
-        let a11y = blocking::connection::Builder::address(address.as_str())?.build()?;
+        let a11y = blocking::connection::Builder::address(address.as_str())?
+            .method_timeout(Duration::from_secs(2)) // One frozen app must not freeze us.
+            .build()?;
         Ok(Self {
             x,
             root,
             size,
             atoms,
             a11y,
+            keys: RefCell::default(),
         })
     }
 
@@ -322,18 +335,82 @@ impl Desktop {
         Ok(hit.map(|n| n.app))
     }
 
-    /// Use the element's own action, or a mouse click where it has none.
-    pub fn activate(&self, n: &Node) -> Res<&'static str> {
-        let path = n.path.as_str();
-        if n.role != "text" && n.role != "password text" {
-            if let Ok(m) = self.call(&n.bus, path, ACTION, "DoAction", &0i32) {
-                if m.body().deserialize::<bool>().unwrap_or(false) {
-                    return Ok("accessibility action");
+    /// The file dialog that is in front, if there is one.
+    pub fn file_dialog(&self) -> Res<Option<Node>> {
+        let front = self.windows()?.into_iter().find(|w| w.active);
+        Ok(self.nodes()?.into_iter().find(|n| {
+            n.role == "file chooser" && front.as_ref().is_some_and(|w| w.title == n.name)
+        }))
+    }
+
+    /// Pick a file in the dialog by entering its full path, and check the path
+    /// arrived intact before confirming it.
+    pub fn choose_file(&self, path: &str) -> Res<()> {
+        let dialog = self
+            .file_dialog()?
+            .ok_or("no file dialog is in front; open one first")?;
+        let wait = |ready: &dyn Fn() -> Res<bool>| -> Res<bool> {
+            for _ in 0..30 {
+                if ready()? {
+                    return Ok(true);
                 }
+                sleep(Duration::from_millis(100));
             }
+            Ok(false)
+        };
+        let location = || -> Res<Option<Node>> {
+            Ok(self
+                .nodes()?
+                .into_iter()
+                .find(|n| n.bus == dialog.bus && n.role == "text" && n.focused))
+        };
+        if location()?.is_none() {
+            self.type_text("/")?; // GTK shows its location box on a leading slash.
         }
-        self.click_at(n.rect.x + n.rect.w / 2, n.rect.y + n.rect.h / 2)?;
-        Ok("mouse click")
+        if !wait(&|| Ok(location()?.is_some()))? {
+            return Err("the file dialog has no place to enter a path".into());
+        }
+        let field = location()?.ok_or("the location box disappeared")?;
+        self.set_text(&field, path)?;
+        let arrived = || Ok(location()?.and_then(|n| n.value).as_deref() == Some(path));
+        if !wait(&arrived)? {
+            return Err("the file dialog changed the path, so nothing was chosen".into());
+        }
+        self.type_text("\n")?;
+        if !wait(&|| Ok(self.file_dialog()?.is_none()))? {
+            return Err("the file dialog did not accept the file".into());
+        }
+        Ok(())
+    }
+
+    /// Click with the mouse where the element is really on top, otherwise use its
+    /// own accessibility action. The mouse comes first because a GTK 3 app that
+    /// opens a modal dialog from inside an action stops answering accessibility
+    /// requests until the dialog closes.
+    pub fn activate(&self, n: &Node) -> Res<&'static str> {
+        let (x, y) = (n.rect.x + n.rect.w / 2, n.rect.y + n.rect.h / 2);
+        let forced = std::env::var_os("M0_ACTION_ONLY").is_some();
+        if !forced && self.on_top(n, x, y)? {
+            self.click_at(x, y)?;
+            return Ok("mouse click");
+        }
+        let m = self.call(&n.bus, n.path.as_str(), ACTION, "DoAction", &0i32)?;
+        if m.body().deserialize::<bool>()? {
+            return Ok("accessibility action");
+        }
+        Err(format!("{:?} is covered and cannot be clicked", n.name).into())
+    }
+
+    /// Whether the topmost window at a point belongs to the element's app.
+    fn on_top(&self, n: &Node, x: i32, y: i32) -> Res<bool> {
+        let hit = self.windows()?.into_iter().rev().find(|w| {
+            let r = &w.rect;
+            (r.x..r.x + r.w).contains(&x) && (r.y..r.y + r.h).contains(&y)
+        });
+        let Some(w) = hit else { return Ok(false) };
+        Ok(self.nodes()?.iter().any(|f| {
+            f.bus == n.bus && f.name == w.title && WINDOW_ROLES.contains(&f.role.as_str())
+        }))
     }
 
     fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Res<()> {
@@ -351,40 +428,62 @@ impl Desktop {
         Ok(())
     }
 
-    /// Type characters regardless of keyboard layout, by temporarily binding
-    /// each one to an unused key.
+    /// Give borrowed keys back, once the app has had time to read what they typed.
+    fn release_keys(&self) -> Res<()> {
+        let mut keys = self.keys.borrow_mut();
+        if !keys.is_empty() {
+            sleep(Duration::from_millis(300));
+        }
+        for (code, _) in keys.drain() {
+            self.x
+                .change_keyboard_mapping(1, code, 2, &[0, 0])?
+                .check()?;
+        }
+        Ok(())
+    }
+
+    /// The key that types this character, borrowing an unused one if needed.
+    /// Every character keeps its own key: reusing one key for all of them
+    /// garbles text when a busy app reads the key after it has changed again.
+    fn key_for(&self, sym: u32) -> Res<u8> {
+        if let Some((code, _)) = self.keys.borrow().iter().find(|(_, s)| **s == sym) {
+            return Ok(*code);
+        }
+        for _ in 0..2 {
+            let (min, max) = (self.x.setup().min_keycode, self.x.setup().max_keycode);
+            let map = self.x.get_keyboard_mapping(min, max - min + 1)?.reply()?;
+            let spare = map
+                .keysyms
+                .chunks(map.keysyms_per_keycode as usize)
+                .rposition(|k| k.iter().all(|s| *s == 0));
+            if let Some(i) = spare {
+                let code = min + i as u8;
+                self.x
+                    .change_keyboard_mapping(1, code, 2, &[sym, sym])?
+                    .check()?;
+                self.keys.borrow_mut().insert(code, sym);
+                return Ok(code);
+            }
+            self.release_keys()?;
+        }
+        Err("no unused key to type with".into())
+    }
+
+    /// Type characters regardless of keyboard layout.
     pub fn type_text(&self, text: &str) -> Res<()> {
         if let Some(c) = text.chars().find(|c| c.is_control() && *c != '\n') {
             return Err(format!("cannot type the control character {c:?}").into());
         }
-        let (min, max) = (self.x.setup().min_keycode, self.x.setup().max_keycode);
-        let map = self.x.get_keyboard_mapping(min, max - min + 1)?.reply()?;
-        let per = map.keysyms_per_keycode as usize;
-        let spare = map
-            .keysyms
-            .chunks(per)
-            .rposition(|k| k.iter().all(|s| *s == 0))
-            .ok_or("no unused key to type with")? as u8
-            + min;
-        let bind = |sym: u32| -> Res<()> {
-            self.x
-                .change_keyboard_mapping(1, spare, 2, &[sym, sym])?
-                .check()?;
-            Ok(())
-        };
         for c in text.chars() {
-            let sym = match c {
+            let key = self.key_for(match c {
                 '\n' => 0xff0d,
                 ' '..='~' | '\u{a0}'..='\u{ff}' => c as u32,
                 _ => 0x0100_0000 | c as u32,
-            };
-            bind(sym)?;
-            sleep(Duration::from_millis(15)); // Let the app see the new mapping.
-            self.fake(KEY_PRESS_EVENT, spare, 0, 0)?;
-            self.fake(KEY_RELEASE_EVENT, spare, 0, 0)?;
-            sleep(Duration::from_millis(15));
+            })?;
+            sleep(Duration::from_millis(10));
+            self.fake(KEY_PRESS_EVENT, key, 0, 0)?;
+            self.fake(KEY_RELEASE_EVENT, key, 0, 0)?;
         }
-        bind(0)?;
         Ok(())
     }
 
@@ -444,10 +543,9 @@ impl Desktop {
             .windows()?
             .iter()
             .map(|w| {
-                let frame = nodes.iter().find(|n| {
-                    n.name == w.title
-                        && matches!(n.role.as_str(), "frame" | "dialog" | "alert" | "window")
-                });
+                let frame = nodes
+                    .iter()
+                    .find(|n| n.name == w.title && WINDOW_ROLES.contains(&n.role.as_str()));
                 let inside: Vec<Value> = nodes
                     .iter()
                     .filter(|n| {

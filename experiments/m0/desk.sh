@@ -8,6 +8,8 @@ shift 2
 export STATE=$state WORD=$word HERE=$here PY=${PY:-python3}
 exec xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session -- bash -c '
   export GTK_MODULES=gail:atk-bridge NO_AT_BRIDGE=0
+  # Keep recent files and settings separate from the real profile.
+  export XDG_DATA_HOME=$(mktemp -d) XDG_CONFIG_HOME=$(mktemp -d)
   openbox & wm=$!
   xterm -geometry 60x12+620+40 -T "Terminal" & term=$!
   "$PY" "$HERE/target-app/target_app.py" "$STATE" "$WORD" & app=$!

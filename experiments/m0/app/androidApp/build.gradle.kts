@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "remote.agentic.m0"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "remote.agentic.m0"
         minSdk = 29

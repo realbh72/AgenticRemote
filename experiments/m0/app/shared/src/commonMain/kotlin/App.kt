@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -114,7 +115,13 @@ private fun Activity(status: Status, set: (Status) -> Unit) {
                 Text(stringResource(Res.string.approval_title), style = MaterialTheme.typography.titleLargeEmphasized)
                 Text(stringResource(Res.string.approval_why))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { set(Status.Stopped) }, Modifier.weight(1f).heightIn(min = 56.dp)) {
+                    Button(
+                        onClick = { set(Status.Stopped) },
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
                         Text(stringResource(Res.string.deny))
                     }
                     Button(onClick = { set(Status.Working) }, Modifier.weight(1f).heightIn(min = 56.dp)) {
@@ -127,9 +134,8 @@ private fun Activity(status: Status, set: (Status) -> Unit) {
             }
         }
     }
-    var text by remember { mutableStateOf("") }
     OutlinedTextField(
-        text, { text = it }, Modifier.fillMaxWidth(),
+        rememberTextFieldState(), Modifier.fillMaxWidth(),
         label = { Text(stringResource(Res.string.ask)) },
     )
 }
@@ -153,9 +159,12 @@ private fun ScreenCard(map: ScreenMap, modifier: Modifier) {
                 Image(painterResource(Res.drawable.screen), null, Modifier.fillMaxSize())
                 map.windows.forEach { w ->
                     val colour = if (w.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    // Drawn outside the window so the outline never covers its text.
+                    val line = if (w.active) 3.dp else 1.dp
                     Box(
-                        Modifier.offset(scale * w.rect.x, scale * w.rect.y).size(scale * w.rect.w, scale * w.rect.h)
-                            .border(if (w.active) 3.dp else 1.dp, colour, MaterialTheme.shapes.extraSmall),
+                        Modifier.offset(scale * w.rect.x - line, scale * w.rect.y - line)
+                            .size(scale * w.rect.w + line * 2, scale * w.rect.h + line * 2)
+                            .border(line, colour, MaterialTheme.shapes.extraSmall),
                     )
                 }
             }
