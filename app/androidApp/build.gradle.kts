@@ -13,6 +13,9 @@ android {
         versionCode = 2
         versionName = providers.gradleProperty("appVersion").getOrElse("dev")
     }
+    // Runs at full speed, unlike a debug build. There is no permanent signing key
+    // yet, so it is signed with the computer's temporary one.
+    buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
     packaging.resources.excludes += "META-INF/{AL2.0,LGPL2.1,INDEX.LIST,*.md}"
 }
 

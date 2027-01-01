@@ -1,6 +1,6 @@
 //! Runs the real program with a stand-in for Claude Code, over real sockets.
 use std::{
-    net::TcpListener,
+    net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicU32, Ordering},
@@ -44,7 +44,7 @@ fn launch(dir: &Path, port: u16) -> Child {
 }
 
 fn launch_with(dir: &Path, port: u16, claude: &Path) -> Child {
-    let child = program()
+    let mut child = program()
         .arg("serve")
         .arg("--data")
         .arg(dir.join("data"))
@@ -55,7 +55,8 @@ fn launch_with(dir: &Path, port: u16, claude: &Path) -> Child {
         .spawn()
         .unwrap();
     let end = Instant::now() + Duration::from_secs(20);
-    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(child.try_wait().unwrap().is_none(), "the host stopped");
         assert!(Instant::now() < end, "the host did not start");
         sleep(Duration::from_millis(50));
     }
@@ -76,7 +77,9 @@ fn start() -> Host {
             20_000
                 + ((std::process::id() * 31 + NEXT.fetch_add(1, Ordering::Relaxed)) % 10_000) as u16
         })
-        .find(|p| TcpListener::bind(("127.0.0.1", *p)).is_ok())
+        // Not by listening on it: programs that other tests start at that moment
+        // would keep it open briefly, and then look like a host that is ready.
+        .find(|p| TcpStream::connect(("127.0.0.1", *p)).is_err())
         .unwrap();
     Host {
         child: launch(&dir, port),

@@ -137,7 +137,7 @@ Material 3 Expressive decides the app framework:
 
 - It downloads 4.5 MB and was ready in about 3.5 seconds on a simulated 20 Mbit/s connection.
 - Headings, buttons, text and the input field all appear in the browser's accessibility tree. A real screen reader has not been tried.
-- Typing and editing were correct in all 36 runs on an idle computer. With three browsers competing for the processor, **letters typed very quickly could arrive in the wrong order**. M1 repeats this on a real phone.
+- Typing and editing were correct in all 36 runs on an idle computer. With three browsers competing for the processor, **letters typed very quickly could arrive in the wrong order**. M1 found the cause in Compose and works around it in `page.js`. `app/e2e/typing.cjs` checks it on a slowed-down browser. A real phone is still to be tried.
 
 - Selecting all and deleting with no gap between them **crashed the page** in 3 of 4 runs. A 50 ms gap was enough to avoid it.
 
@@ -295,6 +295,8 @@ Small throwaway experiments. Any failure changes the plan before real code exist
 Daemon, Claude adapter, Expressive app on Android and web, pairing, approvals, attachments, folder trust, event log and British English throughout. Windows and Linux hosts.
 **Done when:** from a phone you can start a task with a photo attached, approve a command, lose signal, reconnect with nothing missing, and stop it.
 
+**State:** built, in `host/` and `app/`. It passes this test in a phone-sized browser. It still has to pass on a real phone over Tailscale, and on Windows with the real Claude Code. Desktop control on Linux X11, the written summary and the desktop apps came early, from M2 and M3. Left for M2: Windows desktop control, the virtual display and the host stop hotkey.
+
 ### M2: desktop control and screen summary
 `agentic-desktop` on Windows, Linux X11 and the Linux virtual display, with per-app permission, `choose_file` and the host stop hotkey. Screen map and written summary.
 **Done when:** the same GUI task, such as changing a setting in an app with no command line, succeeds in at least 8 of 10 runs on both systems, and the summary correctly names the active window and any open dialog each time.
@@ -352,7 +354,7 @@ Live screen view and manual takeover, voice input, scheduled tasks, other agents
 
 1. Should the agent share your screen or have its own? **Proposed:** your screen on Windows, a choice on Linux.
 2. Should written summaries appear automatically or only when asked? **Proposed:** only when asked, because they use AI allowance. The screen map is always live.
-3. Should Claude be able to send files back to the control device, such as a finished document? **Proposed:** yes, in M1, using the same transfer in reverse.
+3. Should Claude be able to send files back to the control device, such as a finished document? **Proposed:** yes, using the same transfer in reverse. Not built yet.
 
 ## 11. Sources
 

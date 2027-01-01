@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AgenticRemote: tell your computer what to do from your phone</title>
-  <meta name="description" content="An open source remote control that runs Claude Code on your own Windows or Linux computer. Early preview.">
+  <meta name="description" content="An open source remote control that runs Claude Code on your own Windows or Linux computer. Early version.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="images/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
@@ -23,11 +23,11 @@
     <section class="intro">
       <div>
         <h1>Tell your computer what to do, from your phone</h1>
-        <p class="lead">AgenticRemote will run Claude Code on your own Windows or Linux computer. You type a goal on Android, a desktop or the web, and approve anything risky.</p>
-        <p class="status"><strong>It is not ready to use yet.</strong> You can try a demo of the app, but it does not connect to a computer.</p>
+        <p class="lead">AgenticRemote runs Claude Code on your own Windows or Linux computer. You type a goal on Android, a desktop or the web, and approve anything risky.</p>
+        <p class="status"><strong>This is an early version.</strong> It works on Linux and Windows. Using apps on the screen needs Linux with X11 for now.</p>
         <p class="actions">
-          <a class="button" href="demo/">Try the demo</a>
-          <a class="button quiet" href="https://github.com/realbh72/AgenticRemote/releases">Download the preview</a>
+          <a class="button" href="https://github.com/realbh72/AgenticRemote#set-it-up">Set it up</a>
+          <a class="button quiet" href="https://github.com/realbh72/AgenticRemote/releases">Download</a>
         </p>
       </div>
       <picture>
@@ -37,17 +37,17 @@
     </section>
 
     <section>
-      <h2>How it will work</h2>
+      <h2>How it works</h2>
       <ol>
         <li><strong>You type a goal</strong>, such as “install the printer driver and print this”, and attach a file or photo if it helps.</li>
-        <li><strong>Claude Code works on your computer</strong>, using its files, command line and apps. You sign in to Claude Code there yourself. AgenticRemote will never see your login.</li>
+        <li><strong>Claude Code works on your computer</strong>, using its files, command line and apps. You sign in to Claude Code there yourself. AgenticRemote never sees your login.</li>
         <li><strong>You approve or deny</strong> each risky step, with a picture of what is on the screen. Stop is always there.</li>
       </ol>
     </section>
 
     <section>
       <h2>What we have tested</h2>
-      <p>These are early experiments on one small test app on Linux, so expect real desktops to be harder.</p>
+      <p>The first three rows are from one small test app on Linux, so expect real desktops to be harder.</p>
       <div class="scroll" tabindex="0" role="region" aria-label="Test results">
         <table>
           <thead><tr><th scope="col">Test</th><th scope="col">Result</th></tr></thead>
@@ -57,6 +57,7 @@
             <tr><th scope="row">Claude gives an attached PDF to a desktop app</th><td>10 of 10</td></tr>
             <tr><th scope="row">Approve, deny, stop and resume Claude Code</th><td>Works</td></tr>
             <tr><th scope="row">Controlling a Windows desktop</th><td>Not tested yet</td></tr>
+            <tr><th scope="row">Losing the connection and carrying on</th><td>Works</td></tr>
             <tr><th scope="row">The app on a real Android phone</th><td>Not tested yet</td></tr>
           </tbody>
         </table>
@@ -67,12 +68,12 @@
     <section>
       <h2>What comes next</h2>
       <dl>
-        <dt>First usable version</dt>
-        <dd>Pair a phone or browser with your computer, send goals and files, and approve commands.</dd>
-        <dt>Desktop control</dt>
-        <dd>Let Claude use apps you have approved on Windows and Linux, with a summary of the screen.</dd>
-        <dt>Desktop apps and notifications</dt>
+        <dt>Windows apps</dt>
+        <dd>Let Claude see the screen and use apps you have approved on Windows too.</dd>
+        <dt>Notifications</dt>
         <dd>Get told when Claude needs an answer.</dd>
+        <dt>Files back</dt>
+        <dd>Let Claude send finished files to your phone.</dd>
       </dl>
       <p><a href="https://github.com/realbh72/AgenticRemote/blob/main/docs/PLAN.md">Read the project plan</a></p>
     </section>

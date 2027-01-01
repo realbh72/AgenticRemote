@@ -1,46 +1,127 @@
 # Publishes a pre-release when notes for a new version reach main.
-# The newest docs/releases/vX.Y.Z.md names the version. Other branches only build.
+# The newest docs/releases/vX.Y.Z.md names the version. Other branches only build,
+# and keep the downloads with the workflow run.
 name: Release
 on:
   push:
     paths: [docs/releases/**, .github/workflows/release.yml]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.ref }}
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      published: ${{ steps.find.outputs.published }}
     steps:
       - uses: actions/checkout@v7
-      - name: Find the version
-        id: version
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tag=$(basename -s .md docs/releases/v*.md | sort -V | tail -n 1)
           [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "TAG=$tag" >> "$GITHUB_ENV"
+          [ "$tag" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' host/Cargo.toml | head -n 1)" ]
           published=$(gh release list --limit 200 --json tagName --jq "any(.[]; .tagName == \"$tag\")")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "published=$published" >> "$GITHUB_OUTPUT"
           echo "$tag, already published: $published"
+  app:
+    needs: version
+    if: needs.version.outputs.published == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        if: steps.version.outputs.published == 'false'
         with:
           distribution: temurin
           java-version: 21
-      - name: Build the Android app and web demo
-        if: steps.version.outputs.published == 'false'
-        working-directory: experiments/m0/app
-        run: ./gradlew -PappVersion="${TAG#v}" :androidApp:assembleDebug :shared:wasmJsBrowserDistribution
-      - name: Collect the downloads
-        if: steps.version.outputs.published == 'false'
+      - name: Build the Android and web apps
+        working-directory: app
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          mkdir out
-          cp experiments/m0/app/androidApp/build/outputs/apk/debug/androidApp-debug.apk "out/agenticremote-demo-$TAG.apk"
-          (cd experiments/m0/app/shared/build/dist/wasmJs/productionExecutable && zip -qr "$GITHUB_WORKSPACE/out/agenticremote-web-demo-$TAG.zip" .)
-          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Publish
-        if: steps.version.outputs.published == 'false' && github.ref == 'refs/heads/main'
-        run: gh release create "$TAG" out/* --target "$GITHUB_SHA" --prerelease --title "AgenticRemote $TAG" --notes-file "docs/releases/$TAG.md"
+          ./gradlew -PappVersion="${TAG#v}" :androidApp:assembleRelease :shared:wasmJsBrowserDistribution
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "agenticremote-android-$TAG.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: |
+            app/shared/build/dist/wasmJs/productionExecutable
+            !**/*.map
+      - uses: actions/upload-artifact@v7
+        with:
+          name: download-android
+          path: app/*.apk
+  computer:
+    needs: [version, app]
+    strategy:
+      matrix:
+        include:
+          # The older system, so that the program runs on older ones too.
+          - { os: ubuntu-22.04, name: linux-x64 }
+          - { os: windows-latest, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOST: agenticremote-${{ matrix.name }}-${{ needs.version.outputs.tag }}
+      DESKTOP: agenticremote-desktop-app-${{ matrix.name }}-${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: web
+      - run: cargo build --release --locked
+        working-directory: host
+      - run: ./gradlew :shared:createDistributable
+        working-directory: app
+      - name: Put the downloads together
+        run: |
+          mkdir -p "out/$HOST"
+          cp -r web LICENSE "out/$HOST/"
+          cp host/target/release/agenticremote$([ "$RUNNER_OS" = Windows ] && echo .exe) "out/$HOST/"
+          python host/licences.py > "out/$HOST/THIRD-PARTY.txt"
+          "out/$HOST/agenticremote" --version
+          mv app/shared/build/compose/binaries/main/app/AgenticRemote "out/$DESKTOP"
+          cp LICENSE "out/$HOST/THIRD-PARTY.txt" "out/$DESKTOP/"
+          cd out
+          for d in "$HOST" "$DESKTOP"; do
+            if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "$d.zip" "$d"; else tar czf "$d.tar.gz" "$d"; fi
+            rm -rf "$d"
+          done
+          ls -la
+      - uses: actions/upload-artifact@v7
+        with:
+          name: download-${{ matrix.name }}
+          path: out
+  publish:
+    needs: [version, app, computer]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: download-*
+          merge-multiple: true
+          path: out
+      - run: |
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --prerelease --title "AgenticRemote $TAG" --notes-file "docs/releases/$TAG.md"

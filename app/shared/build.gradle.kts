@@ -1,5 +1,3 @@
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-
 plugins {
     id("com.android.kotlin.multiplatform.library")
     kotlin("multiplatform")
@@ -56,10 +54,10 @@ compose.resources { packageOfResClass = "remote.agentic.res" }
 compose.desktop.application {
     mainClass = "MainKt"
     nativeDistributions {
-        targetFormats(TargetFormat.Deb, TargetFormat.Msi)
         packageName = "AgenticRemote"
         packageVersion = "1.0.0"
         description = "Direct Claude Code on your computer from another device"
         licenseFile = rootProject.file("../LICENSE")
+        modules("java.logging", "java.naming", "jdk.crypto.ec", "jdk.unsupported")
     }
 }
