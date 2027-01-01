@@ -9,7 +9,7 @@ plugins {
 kotlin {
     android {
         namespace = "remote.agentic.m0.shared"
-        compileSdk = 37
+        compileSdk { version = release(37) { minorApiLevel = 2 } }
         minSdk = 29
         androidResources.enable = true
     }
@@ -21,8 +21,8 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            implementation("org.jetbrains.compose.material3:material3:1.13.0")
-            implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
+            api("org.jetbrains.compose.material3:material3:1.13.0")
+            api("org.jetbrains.compose.foundation:foundation:1.13.0")
             implementation("org.jetbrains.compose.components:components-resources:1.13.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
         }

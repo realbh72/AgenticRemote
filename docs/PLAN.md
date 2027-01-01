@@ -1,6 +1,6 @@
 # AgenticRemote: project plan
 
-Status: draft 4, 2027-01-01. M0 experiments are under way ([results](../experiments/m0/README.md)). Items marked **Proposed** are defaults that can still be changed.
+Status: draft 5, 2027-01-01. M0 is finished except for Windows and a real phone ([results](../experiments/m0/README.md)). Items marked **Proposed** are defaults that can still be changed.
 
 ## 1. What we are building
 
@@ -24,6 +24,7 @@ Example: from a phone, "install the printer driver, print a test page and tell m
 | R6 | Material 3 Expressive design | Google's own Compose components rather than an imitation (sections 3.5 and 6) |
 | R7 | A visual summary of what is on the screen | Screen summary card (section 3.6) |
 | R8 | British English in the app, and the agent told to use it | `en-GB` by default, plus a standing instruction to Claude (section 3.7) |
+| R9 | Attach files and images, for Claude to read and to use on the host | Attachments are saved on the host and given to Claude (section 3.8) |
 
 ### Not in the first version
 
@@ -89,12 +90,14 @@ The `stdio` approval route is what Anthropic's SDK uses, but it is not in the CL
 
 One MCP server, `agentic-desktop`, given to Claude.
 
-Tools: `list_windows`, `focus_window`, `launch_app`, `read_ui`, `click`, `set_text`, `type_text`, `press_keys`, `scroll`, `screenshot`, `wait_for`.
+Tools: `list_windows`, `focus_window`, `launch_app`, `read_ui`, `click`, `set_text`, `type_text`, `press_keys`, `scroll`, `screenshot`, `choose_file`, `wait_for`.
 
-Two rules from M0:
+Rules from M0:
 
 - **Every action reports the result.** With clicks that only said "clicked", Claude completed 6 of 10 runs and often undid its own work. Once tools returned the new state and text could be replaced, it completed 10 of 10.
 - **Apps are refused unless approved, including apps we cannot identify.** In one failed run Claude tried to type into an open terminal to find another way forward.
+- **Click with the mouse when the control is visible**, and use its accessibility action only when it is covered. A GTK 3 app that opens a modal dialog from inside an accessibility action stops answering until the dialog closes. Every accessibility request also has a time limit.
+- **Give each typed character its own key.** Reusing one spare key garbled text when the computer was busy.
 
 Order of preference: shell or an app's own interface, then the accessibility tree ("click the Save button"), then screenshots and coordinates. The accessibility tree should be faster, cheaper and more reliable where apps expose it.
 
@@ -130,7 +133,15 @@ Material 3 Expressive decides the app framework:
 | React with `@m3e/react` 2.18.0 | Wide component coverage, MIT licence, but a community project not affiliated with Google | Fallback for the browser only |
 | Google's `@material/web` | In maintenance mode, and its README does not mention Expressive | Rejected |
 
-**Main risk: the web version.** Compose is stable on Android and desktop but still Beta on web. Its graphics runtime alone is 7.4 MB, and text entry and screen reader support need testing. M0 tests this. If it fails, only the browser app moves to React, and the daemon and protocol stay the same.
+**Web version: keep Compose, and watch typing.** Compose is still Beta on web, so M0 tested it in Chromium:
+
+- It downloads 4.5 MB and was ready in about 3.5 seconds on a simulated 20 Mbit/s connection.
+- Headings, buttons, text and the input field all appear in the browser's accessibility tree. A real screen reader has not been tried.
+- Typing and editing were correct in all 36 runs on an idle computer. With three browsers competing for the processor, **letters typed very quickly could arrive in the wrong order**. M1 repeats this on a real phone.
+
+- Selecting all and deleting with no gap between them **crashed the page** in 3 of 4 runs. A 50 ms gap was enough to avoid it.
+
+The web app therefore reloads itself after such an error, keeps the unsent message, and reconnects. The task is unaffected because it runs on the host. If typing proves unreliable on real devices, only the browser app moves to React, and the daemon and protocol stay the same.
 
 ### 3.6 Screen summary
 
@@ -139,7 +150,7 @@ A card showing what is on the host's screen at a glance, without reading a full-
 It has two layers:
 
 1. **Screen map, always available.** A thumbnail with the open windows outlined and labelled, the active window highlighted, and any dialog or error called out. It is built from the window list and accessibility tree, so it uses no AI tokens.
-2. **Written summary, on request or after a major change.** One or two sentences plus key points, for example: "The printer installer is open and waiting for you to choose a connection type. Firefox is behind it with two tabs." It is written by the chosen agent and counts towards that account's usage.
+2. **Written summary, on request or after a major change.** One or two sentences plus key points, for example: "The printer installer is open and waiting for you to choose a connection type. Firefox is behind it with two tabs." It is written by Claude and counts towards that account's usage.
 
 Behaviour:
 
@@ -150,7 +161,7 @@ Behaviour:
 
 Privacy and safety:
 
-- The written summary sends a screenshot to the chosen AI provider, so it is off until enabled. The screen map stays between the paired devices.
+- The written summary sends a screenshot to Anthropic, so it is off until enabled. The screen map stays between the paired devices.
 - Apps can be excluded and are blacked out before an image leaves the host. Password fields are masked where the system identifies them.
 - The summary runs separately with no tools, because text on the screen could contain instructions aimed at the agent.
 
@@ -170,6 +181,32 @@ Every session starts with a standing instruction, sent with `--append-system-pro
 In M0 this never altered code. An American spelling still slipped into prose occasionally, so it is a strong preference rather than a guarantee.
 
 The exceptions matter: without them Claude might "correct" `color` to `colour` in CSS and break it. The language is a setting, so this text follows the user's choice.
+
+### 3.8 Attachments
+
+Attach files and images to any message, for example "print this" with a PDF, or a photo of an error with "fix this".
+
+**Adding them:** the system file picker and photo picker, the camera and the share menu on Android, drag and drop and paste on desktop and web. Each attachment shows its name, size, progress and a remove button before sending.
+
+**Getting them to the host:** the app uploads over the same encrypted connection, in pieces, so a lost signal resumes instead of starting again. The daemon checks the size and SHA-256 before Claude is told about the file.
+
+**What Claude receives:**
+
+| Attachment | How Claude gets it | M0 result |
+|---|---|---|
+| Image | In the message itself, and as a file on the host | Read correctly in 10 of 10 runs |
+| Any other file | As a file on the host, with its path in the message | A PDF was read and copied intact in 10 of 10 runs |
+| Either, for a desktop app | `choose_file` enters it in the app's file dialog | A test app received the exact file in 10 of 10 runs |
+
+**Rules:**
+
+- Each session has its own inbox folder, readable only by the user. It is deleted with the session, or sooner if the user chooses. Claude can copy a file elsewhere, which follows the normal approval level.
+- The sender does not control the location. The daemon removes folders, control characters and reserved Windows names from file names, and never overwrites an existing file.
+- Attachments are never opened or run automatically and are never marked executable. On Windows they carry the "from the internet" mark, so the usual warnings appear.
+- `choose_file` accepts only attachments from the current session. In a file dialog, Claude can click Cancel and nothing else. Without that, it could hand any file on the computer to any app.
+- Text inside an attachment is content, not instructions. It gets no extra permission.
+- Attachments go to Anthropic when Claude reads them, and the app says so the first time.
+- **Proposed** limits: 100 MB per file and 10 files per message, both adjustable on the host.
 
 ## 4. Logins and terms
 
@@ -193,6 +230,7 @@ This product is remote code execution on purpose, so security is part of the fir
 | A web page or document tricks the agent (prompt injection) | Per-app permission for desktop control, and extra confirmation for purchases, sending messages, deleting data and changing security settings |
 | A malicious repository | `claude -p` runs a project's hooks and MCP servers **without a trust prompt**. M0 confirmed it. We must show our own "trust this folder?" step first, and use `--setting-sources user` until the folder is trusted, which stopped the hook in M0 |
 | Secrets in screenshots or logs | Excluded apps and password fields are masked (section 3.6). Logs stay on the host with a retention limit. Notifications contain no content |
+| An attachment is used to attack the host, or Claude passes private files to an app | Cleaned names, a private inbox, nothing opened automatically, and `choose_file` limited to attachments (section 3.8) |
 | It needs to stop now | A stop button on every screen and a hotkey on the host. Stop kills the process tree and releases input |
 
 Approval levels per session: **Ask** (default), **Auto-edit** (file edits inside the project folder allowed) and **Full auto** (must be switched on each session, with a visible warning).
@@ -205,7 +243,7 @@ One limit to be honest about: once an agent can run shell commands or control a 
 
 1. **Hosts:** which machines are online.
 2. **Sessions:** running, waiting for you, finished.
-3. **Session:** goal box, screen summary, live activity, collapsible tool calls, diffs, stop button.
+3. **Session:** goal box with an attach button, screen summary, live activity, collapsible tool calls, diffs, stop button.
 4. **Approval card:** what, where, why, then Allow once, Allow for this session or Deny.
 5. **Settings:** Claude login state, devices, permissions, language, appearance.
 
@@ -239,15 +277,26 @@ Each milestone ends with something that can be demonstrated.
 
 ### M0: remove the unknowns
 Small throwaway experiments. Any failure changes the plan before real code exists.
-Results are being recorded.
-**Done when:** each item has a written yes or no.
+
+| Item | Result |
+|---|---|
+| Drive `claude`: approve, deny, stop, resume | **Yes** |
+| Image from our MCP server reaches Claude | **Yes** |
+| Control a named button on Linux X11 | **Yes** |
+| Screen map on Linux X11 | **Yes** |
+| Attachments: read, save and hand to an app | **Yes** on Linux X11 |
+| One Expressive screen on desktop, Android and web | **Yes**, all three build. Android has not run on a device |
+| Compose on the web: load time, typing, screen reader | **Yes**, with a typing fault and a crash to watch (section 3.5) |
+| Named button and screen map on Windows | **Not tested** |
+
+**Done when:** each item has a written yes or no. Windows is the only one left.
 
 ### M1: one complete path
-Daemon, Claude adapter, Expressive app on Android and web, pairing, approvals, folder trust, event log and British English throughout. Windows and Linux hosts.
-**Done when:** from a phone you can start a task, approve a command, lose signal, reconnect with nothing missing, and stop it.
+Daemon, Claude adapter, Expressive app on Android and web, pairing, approvals, attachments, folder trust, event log and British English throughout. Windows and Linux hosts.
+**Done when:** from a phone you can start a task with a photo attached, approve a command, lose signal, reconnect with nothing missing, and stop it.
 
 ### M2: desktop control and screen summary
-`agentic-desktop` on Windows, Linux X11 and the Linux virtual display, with per-app permission and the host stop hotkey. Screen map and written summary.
+`agentic-desktop` on Windows, Linux X11 and the Linux virtual display, with per-app permission, `choose_file` and the host stop hotkey. Screen map and written summary.
 **Done when:** the same GUI task, such as changing a setting in an app with no command line, succeeds in at least 8 of 10 runs on both systems, and the summary correctly names the active window and any open dialog each time.
 
 ### M3: desktop apps and notifications
@@ -269,6 +318,7 @@ Live screen view and manual takeover, voice input, scheduled tasks, other agents
 - **Connection:** drop, reorder and repeat messages during a session.
 - **Interface:** screenshot tests in light, dark, large text and phone or desktop sizes, plus accessibility checks.
 - **Screen summary:** known screens with known contents, including masked apps and dialogs.
+- **Attachments:** interrupted uploads, hostile file names, oversized files, and attempts to choose files that were not attached.
 - **British English:** spell-check in CI, and sample tasks confirming that prose is British while code is unchanged.
 - **Security:** unpaired access, replayed pairing codes, revoked devices and injected on-screen instructions.
 
@@ -279,7 +329,7 @@ Live screen view and manual takeover, voice input, scheduled tasks, other agents
 | CLI interfaces or terms change | A thin adapter, version checks and a documented fallback for approvals. One known case: `--bare` is due to become the default for `claude -p`, and bare mode ignores subscription login |
 | Wayland blocks unattended control | X11 and a virtual display first, with Wayland kept out of the early milestones |
 | Desktop control is unreliable | Accessibility tree first, check the result after each action, measure success rates |
-| Compose for web is not good enough | Tested in M0, with a React version of the browser app as the fallback |
+| Compose for web is not good enough | It passed M0 with two text entry faults, and the page recovers by reloading. A React version of the browser app is the fallback |
 | Depending on one vendor | Keep the internal interface narrow enough to add another agent later |
 | Anthropic ships the same thing | Be strongest on Linux, and open source |
 | Too much scope for a small team | One agent and one app codebase, with nothing later started before it works |
@@ -295,11 +345,13 @@ Live screen view and manual takeover, voice input, scheduled tasks, other agents
 | 2027-01-01 | Tailscale is acceptable for the first version | No relay is needed until M4 |
 | 2027-01-01 | Apache-2.0 licence | `LICENSE` added |
 | 2027-01-01 | Claude only for now | The Codex and ACP adapters leave the roadmap and move to "Later" |
+| 2027-01-01 | Files and images can be attached | Added to M1 for Claude, and to M2 for desktop apps |
 
 ### Still open
 
 1. Should the agent share your screen or have its own? **Proposed:** your screen on Windows, a choice on Linux.
 2. Should written summaries appear automatically or only when asked? **Proposed:** only when asked, because they use AI allowance. The screen map is always live.
+3. Should Claude be able to send files back to the control device, such as a finished document? **Proposed:** yes, in M1, using the same transfer in reverse.
 
 ## 11. Sources
 

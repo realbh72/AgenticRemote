@@ -1,5 +1,5 @@
-// Loads the web build like a phone would and checks the three open questions:
-// load time, typing and what a screen reader can see.
+// Loads the web build in a phone-sized window and checks load time, basic typing
+// and what the browser's accessibility tree contains.
 // Usage: node web-check.cjs DIST_DIR OUT_DIR
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { chromium } = require('playwright');
@@ -37,16 +37,14 @@ const server = http.createServer((q, r) => {
     await page.screenshot({ path: `${out}/web-${name}.png` });
     if (!mbps) {
       result.tree = await page.locator('body').ariaSnapshot().catch(e => e.message);
-      const box = page.getByRole('textbox').first();
-      if (await box.count()) {
-        const b = await box.boundingBox();
-        await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-        await page.keyboard.type('Café £5 "quote" @home');
-        await page.keyboard.press('Backspace');
-        await page.waitForTimeout(400);
-        result.typed = await page.locator('body').ariaSnapshot().then(t => t.includes('Café £5 "quote" @hom') || t.includes('Café £5 \\"quote\\" @hom'));
-        await page.screenshot({ path: `${out}/web-typed.png` });
-      }
+      // Accuracy and editing are measured separately, in web-typing.cjs.
+      const box = await page.getByRole('textbox').first().boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(400);
+      await page.keyboard.type('Café £5 "quote" @home', { delay: 60 });
+      await page.waitForTimeout(300);
+      result.typed = (await page.getByRole('textbox').first().textContent()) === 'Café £5 "quote" @home';
+      await page.screenshot({ path: `${out}/web-typed.png` });
       const allow = page.getByRole('button', { name: 'Allow once' });
       if (await allow.count()) {
         const b = await allow.boundingBox();

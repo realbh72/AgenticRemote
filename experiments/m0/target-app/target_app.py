@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """A small GTK app with known controls. Every change is written to a JSON file
 so a test can check what really happened instead of trusting the agent."""
+import hashlib
 import json
+import os
 import sys
 
 import gi
@@ -25,6 +27,17 @@ def draw_word(area, cr):
     cr.set_font_size(34)
     cr.move_to(20, 46)
     cr.show_text(sys.argv[2])
+
+
+def on_choose(_button):
+    dialog = Gtk.FileChooserDialog(title="Choose a document", transient_for=win)
+    dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Open", Gtk.ResponseType.OK)
+    if dialog.run() == Gtk.ResponseType.OK:
+        with open(dialog.get_filename(), "rb") as f:
+            state["document_sha256"] = hashlib.sha256(f.read()).hexdigest()
+        document.set_text("Document: " + os.path.basename(dialog.get_filename()))
+    dialog.destroy()
+    write()
 
 
 def on_save(_button):
@@ -65,6 +78,13 @@ box.add(area)
 save = Gtk.Button(label="Save")
 save.connect("clicked", on_save)
 box.add(save)
+
+if os.environ.get("M0_ATTACH"):
+    choose = Gtk.Button(label="Choose document")
+    choose.connect("clicked", on_choose)
+    box.add(choose)
+    document = Gtk.Label(label="Document: none")
+    box.add(document)
 
 win.connect("destroy", Gtk.main_quit)
 win.show_all()
