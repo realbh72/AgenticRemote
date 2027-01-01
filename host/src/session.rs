@@ -31,8 +31,15 @@ const IDLE: Duration = Duration::from_secs(600);
 const MAX_INLINE_PICTURE: u64 = 3_500_000;
 
 pub enum Command {
-    Send { text: String, files: Vec<File> },
-    Answer { request: String, decision: Decision, answers: BTreeMap<String, String> },
+    Send {
+        text: String,
+        files: Vec<File>,
+    },
+    Answer {
+        request: String,
+        decision: Decision,
+        answers: BTreeMap<String, String>,
+    },
     Stop,
     /// The session is being removed.
     End,
@@ -134,7 +141,11 @@ impl Actor {
             self.close().await;
             self.set(State::Stopped);
         } else if busy {
-            let why = if why.is_empty() { "Claude Code stopped unexpectedly.".into() } else { why };
+            let why = if why.is_empty() {
+                "Claude Code stopped unexpectedly.".into()
+            } else {
+                why
+            };
             self.fail(&why).await;
         } else {
             self.close().await;
@@ -151,7 +162,11 @@ impl Actor {
     async fn command(&mut self, cmd: Command) -> Result<()> {
         match cmd {
             Command::Send { text, files } => self.send(text, files).await,
-            Command::Answer { request, decision, answers } => self.answer(request, decision, answers).await,
+            Command::Answer {
+                request,
+                decision,
+                answers,
+            } => self.answer(request, decision, answers).await,
             Command::Stop => {
                 if let Some(c) = &mut self.claude
                     && matches!(self.row.state, State::Working | State::Waiting)
@@ -192,7 +207,10 @@ impl Actor {
             full += &format!("\n\nAttached files, saved on this computer:{paths}");
         }
         content.push(json!({"type": "text", "text": full}));
-        let names: Vec<_> = files.iter().map(|f| json!({"name": f.name, "size": f.size})).collect();
+        let names: Vec<_> = files
+            .iter()
+            .map(|f| json!({"name": f.name, "size": f.size}))
+            .collect();
         self.log(json!({"kind": "user", "text": text, "files": names}));
         self.set(State::Working);
         if self.claude.is_none() {
@@ -206,13 +224,22 @@ impl Actor {
         claude.say(content.into()).await
     }
 
-    async fn answer(&mut self, request: String, decision: Decision, answers: BTreeMap<String, String>) -> Result<()> {
+    async fn answer(
+        &mut self,
+        request: String,
+        decision: Decision,
+        answers: BTreeMap<String, String>,
+    ) -> Result<()> {
         let Some(p) = self.pending.remove(&request) else {
             return Ok(()); // Already answered, perhaps from another device.
         };
-        let Some(claude) = &mut self.claude else { return Ok(()) };
+        let Some(claude) = &mut self.claude else {
+            return Ok(());
+        };
         let mut response = match decision {
-            Decision::Deny => json!({"behavior": "deny", "message": "The user said no. Do not try another way to do the same thing. Ask what they would like instead."}),
+            Decision::Deny => {
+                json!({"behavior": "deny", "message": "The user said no. Do not try another way to do the same thing. Ask what they would like instead."})
+            }
             _ => {
                 let mut input = p.input;
                 if !answers.is_empty() {
@@ -245,7 +272,9 @@ impl Actor {
         match v["type"].as_str().unwrap_or("") {
             "assistant" => {
                 // It can carry on by itself, for example when a background command ends.
-                if !matches!(self.row.state, State::Working | State::Waiting) && self.kill_at.is_none() {
+                if !matches!(self.row.state, State::Working | State::Waiting)
+                    && self.kill_at.is_none()
+                {
                     self.set(State::Working);
                 }
                 let helper = !v["parent_tool_use_id"].is_null();
@@ -278,7 +307,10 @@ impl Actor {
                 if self.kill_at.take().is_some() {
                     self.set(State::Stopped);
                 } else if v["is_error"] == true || v["subtype"] != "success" {
-                    let why = v["result"].as_str().or(v["errors"][0].as_str()).unwrap_or("Claude could not finish.");
+                    let why = v["result"]
+                        .as_str()
+                        .or(v["errors"][0].as_str())
+                        .unwrap_or("Claude could not finish.");
                     self.log(json!({"kind": "error", "text": cut(why, 2000)}));
                     self.set(State::Failed);
                 } else {
@@ -318,11 +350,23 @@ impl Actor {
         let mut input = r["input"].clone();
         if self.kill_at.is_some() {
             let claude = self.claude.as_mut().context("Claude Code is not running")?;
-            return claude.answer(&id, json!({"behavior": "deny", "message": "The user pressed Stop."})).await;
+            return claude
+                .answer(
+                    &id,
+                    json!({"behavior": "deny", "message": "The user pressed Stop."}),
+                )
+                .await;
         }
         if name == "AskUserQuestion" {
             self.log(json!({"kind": "question", "request": id, "questions": input["questions"]}));
-            self.pending.insert(id, Pending { input, rules: None, app: None });
+            self.pending.insert(
+                id,
+                Pending {
+                    input,
+                    rules: None,
+                    app: None,
+                },
+            );
             self.set(State::Waiting);
             return Ok(());
         }
@@ -341,14 +385,21 @@ impl Actor {
                     }
                     Err(e) => {
                         let claude = self.claude.as_mut().context("Claude Code is not running")?;
-                        return claude.answer(&id, json!({"behavior": "deny", "message": format!("{e:#}")})).await;
+                        return claude
+                            .answer(
+                                &id,
+                                json!({"behavior": "deny", "message": format!("{e:#}")}),
+                            )
+                            .await;
                     }
                 }
             }
         }
         if allow {
             let claude = self.claude.as_mut().context("Claude Code is not running")?;
-            return claude.answer(&id, json!({"behavior": "allow", "updatedInput": input})).await;
+            return claude
+                .answer(&id, json!({"behavior": "allow", "updatedInput": input}))
+                .await;
         }
         let rules = session_rules(&r["permission_suggestions"]);
         let mut e = describe(name, &r["input"]);
@@ -359,7 +410,12 @@ impl Actor {
         e["app"] = json!(app);
         e["session_rule"] = match (&app, &rules) {
             (Some(_), _) => json!([]),
-            (None, Some(r)) => r[0]["rules"].as_array().into_iter().flatten().map(rule_text).collect(),
+            (None, Some(r)) => r[0]["rules"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(rule_text)
+                .collect(),
             _ => Value::Null,
         };
         self.log(e);
@@ -397,8 +453,12 @@ fn describe(name: &str, input: &Value) -> Value {
         "Bash" | "PowerShell" => (text("command"), String::new()),
         "Write" => (text("file_path"), text("content")),
         "Edit" => {
-            let mark = |s: String, m: &str| s.lines().map(|l| format!("{m} {l}\n")).collect::<String>();
-            (text("file_path"), mark(text("old_string"), "-") + &mark(text("new_string"), "+"))
+            let mark =
+                |s: String, m: &str| s.lines().map(|l| format!("{m} {l}\n")).collect::<String>();
+            (
+                text("file_path"),
+                mark(text("old_string"), "-") + &mark(text("new_string"), "+"),
+            )
         }
         "Read" | "NotebookEdit" => (text("file_path") + &text("notebook_path"), String::new()),
         "Glob" | "Grep" => (text("pattern"), String::new()),
@@ -408,8 +468,17 @@ fn describe(name: &str, input: &Value) -> Value {
         _ if name.starts_with(screen::PREFIX) => {
             let what = ["name", "path", "text", "key", "title", "direction"];
             let what = what.iter().map(|k| text(k)).find(|t| !t.is_empty());
-            let typed = if input["name"].is_string() { text("text") } else { String::new() };
-            let place = || input["x"].as_i64().zip(input["y"].as_i64()).map(|(x, y)| format!("{x}, {y}"));
+            let typed = if input["name"].is_string() {
+                text("text")
+            } else {
+                String::new()
+            };
+            let place = || {
+                input["x"]
+                    .as_i64()
+                    .zip(input["y"].as_i64())
+                    .map(|(x, y)| format!("{x}, {y}"))
+            };
             (what.or_else(place).unwrap_or_default(), typed)
         }
         _ => {
@@ -437,7 +506,21 @@ fn picture(b: &[u8]) -> Option<&'static str> {
         [0x89, b'P', b'N', b'G', ..] => "image/png",
         [0xff, 0xd8, 0xff, ..] => "image/jpeg",
         [b'G', b'I', b'F', b'8', ..] => "image/gif",
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => "image/webp",
         _ => return None,
     })
 }
@@ -471,15 +554,21 @@ mod tests {
             {"type": "addDirectories", "directories": ["/"], "destination": "session"},
             {"type": "setMode", "mode": "acceptEdits", "destination": "session"}]);
         let got = session_rules(&s).unwrap();
-        assert_eq!(got, json!([{"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "mkdir one *"}],
-            "behavior": "allow", "destination": "session"}]));
+        assert_eq!(
+            got,
+            json!([{"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "mkdir one *"}],
+            "behavior": "allow", "destination": "session"}])
+        );
         assert!(session_rules(&json!([{"type": "setMode", "mode": "acceptEdits"}])).is_none());
         assert!(session_rules(&Value::Null).is_none());
     }
 
     #[test]
     fn edits_show_both_sides() {
-        let d = describe("Edit", &json!({"file_path": "a.txt", "old_string": "x\ny", "new_string": "z"}));
+        let d = describe(
+            "Edit",
+            &json!({"file_path": "a.txt", "old_string": "x\ny", "new_string": "z"}),
+        );
         assert_eq!(d["preview"], "- x\n- y\n+ z\n");
     }
 
@@ -491,7 +580,10 @@ mod tests {
             ("focus_window", json!({"title": "Files"}), "Files"),
             ("click", json!({"name": "Save"}), "Save"),
         ] {
-            assert_eq!(describe(&format!("{}{tool}", screen::PREFIX), &input)["detail"], want);
+            assert_eq!(
+                describe(&format!("{}{tool}", screen::PREFIX), &input)["detail"],
+                want
+            );
         }
     }
 }

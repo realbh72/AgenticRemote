@@ -37,7 +37,8 @@ mod imp {
     /// The app a tool call would act on.
     pub async fn target(tool: &str, input: &Value) -> Result<String> {
         let (tool, input) = (tool.to_string(), input.clone());
-        tokio::task::spawn_blocking(move || desktop_tools::target(&Desktop::open()?, &tool, &input)).await?
+        tokio::task::spawn_blocking(move || desktop_tools::target(&Desktop::open()?, &tool, &input))
+            .await?
     }
 
     pub async fn capture() -> Result<Value> {

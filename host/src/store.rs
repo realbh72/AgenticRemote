@@ -132,8 +132,7 @@ impl Store {
         )?;
         if tx.execute("DELETE FROM codes WHERE code = ?", [hash(&code)])? == 0 {
             tx.execute("INSERT INTO failures VALUES (?)", [now()])?;
-            let failures: i64 =
-                tx.query_row("SELECT count(*) FROM failures", [], |r| r.get(0))?;
+            let failures: i64 = tx.query_row("SELECT count(*) FROM failures", [], |r| r.get(0))?;
             if failures >= MAX_FAILURES {
                 tx.execute("DELETE FROM codes", [])?;
                 tx.execute("DELETE FROM failures", [])?;
@@ -154,10 +153,17 @@ impl Store {
     pub fn device(&self, token: &str) -> Result<Option<Device>> {
         let db = self.db();
         let found = db
-            .query_row("SELECT * FROM devices WHERE token = ?", [hash(token)], device)
+            .query_row(
+                "SELECT * FROM devices WHERE token = ?",
+                [hash(token)],
+                device,
+            )
             .optional()?;
         if let Some(d) = &found {
-            db.execute("UPDATE devices SET seen = ? WHERE id = ?", params![now(), d.id])?;
+            db.execute(
+                "UPDATE devices SET seen = ? WHERE id = ?",
+                params![now(), d.id],
+            )?;
         }
         Ok(found)
     }
@@ -169,7 +175,10 @@ impl Store {
     }
 
     pub fn revoke(&self, id: &str) -> Result<bool> {
-        Ok(self.db().execute("DELETE FROM devices WHERE id = ?", [id])? > 0)
+        Ok(self
+            .db()
+            .execute("DELETE FROM devices WHERE id = ?", [id])?
+            > 0)
     }
 
     // Sessions
@@ -226,8 +235,9 @@ impl Store {
 
     pub fn events(&self, session: &str, after: i64) -> Result<Vec<Event>> {
         let db = self.db();
-        let mut q =
-            db.prepare("SELECT seq, time, data FROM events WHERE session = ? AND seq > ? ORDER BY seq")?;
+        let mut q = db.prepare(
+            "SELECT seq, time, data FROM events WHERE session = ? AND seq > ? ORDER BY seq",
+        )?;
         let rows = q.query_map(params![session, after], |r| {
             Ok(Event {
                 seq: r.get(0)?,
@@ -241,27 +251,39 @@ impl Store {
     /// False if this message was already handled, so a repeat after a lost
     /// connection does nothing.
     pub fn first_time(&self, id: &str) -> Result<bool> {
-        Ok(self.db().execute("INSERT OR IGNORE INTO sent VALUES (?)", [id])? > 0)
+        Ok(self
+            .db()
+            .execute("INSERT OR IGNORE INTO sent VALUES (?)", [id])?
+            > 0)
     }
 
     // Folders and files
 
     pub fn recent_folders(&self) -> Result<Vec<String>> {
         let db = self.db();
-        let mut q = db.prepare("SELECT folder FROM sessions GROUP BY folder ORDER BY max(updated) DESC LIMIT 8")?;
-        Ok(q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+        let mut q = db.prepare(
+            "SELECT folder FROM sessions GROUP BY folder ORDER BY max(updated) DESC LIMIT 8",
+        )?;
+        Ok(q.query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn trust(&self, folder: &str) -> Result<Option<bool>> {
         Ok(self
             .db()
-            .query_row("SELECT trusted FROM trust WHERE folder = ?", [folder], |r| r.get(0))
+            .query_row(
+                "SELECT trusted FROM trust WHERE folder = ?",
+                [folder],
+                |r| r.get(0),
+            )
             .optional()?)
     }
 
     pub fn set_trust(&self, folder: &str, trusted: bool) -> Result<()> {
-        self.db()
-            .execute("INSERT OR REPLACE INTO trust VALUES (?, ?)", params![folder, trusted])?;
+        self.db().execute(
+            "INSERT OR REPLACE INTO trust VALUES (?, ?)",
+            params![folder, trusted],
+        )?;
         Ok(())
     }
 
@@ -309,8 +331,13 @@ impl Store {
         let db = self.db();
         let before = now() - 24 * 3_600_000;
         let mut q = db.prepare("SELECT path FROM files WHERE session IS NULL AND created < ?")?;
-        let paths = q.query_map([before], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        db.execute("DELETE FROM files WHERE session IS NULL AND created < ?", [before])?;
+        let paths = q
+            .query_map([before], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        db.execute(
+            "DELETE FROM files WHERE session IS NULL AND created < ?",
+            [before],
+        )?;
         Ok(paths)
     }
 }

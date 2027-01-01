@@ -34,16 +34,22 @@ fn program() -> Command {
 
 fn fake() -> PathBuf {
     let name = format!("fake_claude{}", std::env::consts::EXE_SUFFIX);
-    Path::new(env!("CARGO_BIN_EXE_agenticremote")).with_file_name("examples").join(name)
+    Path::new(env!("CARGO_BIN_EXE_agenticremote"))
+        .with_file_name("examples")
+        .join(name)
 }
 
 fn launch(dir: &Path, port: u16) -> Child {
+    launch_with(dir, port, &fake())
+}
+
+fn launch_with(dir: &Path, port: u16, claude: &Path) -> Child {
     let child = program()
         .arg("serve")
         .arg("--data")
         .arg(dir.join("data"))
         .arg("--claude")
-        .arg(fake())
+        .arg(claude)
         .args(["--port", &port.to_string()])
         .stdout(Stdio::null())
         .spawn()
@@ -63,13 +69,24 @@ fn start() -> Host {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(dir.join("work")).unwrap();
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    Host { child: launch(&dir, port), dir, port }
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    Host {
+        child: launch(&dir, port),
+        dir,
+        port,
+    }
 }
 
 impl Host {
     fn post(&self, path: &str, token: &str, body: &[u8]) -> (u16, Value) {
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .into();
         let mut r = agent
             .post(format!("http://127.0.0.1:{}{path}", self.port))
             .header("authorization", format!("Bearer {token}"))
@@ -77,17 +94,33 @@ impl Host {
             .send(body)
             .unwrap();
         let text = r.body_mut().read_to_string().unwrap();
-        (r.status().as_u16(), serde_json::from_str(&text).unwrap_or_default())
+        (
+            r.status().as_u16(),
+            serde_json::from_str(&text).unwrap_or_default(),
+        )
     }
 
     fn code(&self) -> String {
-        let out = program().arg("pair").arg("--data").arg(self.dir.join("data")).output().unwrap();
+        let out = program()
+            .arg("pair")
+            .arg("--data")
+            .arg(self.dir.join("data"))
+            .output()
+            .unwrap();
         let out = String::from_utf8(out.stdout).unwrap();
-        out.lines().find_map(|l| l.trim().strip_prefix("Code:")).unwrap().trim().into()
+        out.lines()
+            .find_map(|l| l.trim().strip_prefix("Code:"))
+            .unwrap()
+            .trim()
+            .into()
     }
 
     fn pair(&self, code: &str) -> (u16, Value) {
-        self.post("/v1/pair", "", json!({"code": code, "name": "Test"}).to_string().as_bytes())
+        self.post(
+            "/v1/pair",
+            "",
+            json!({"code": code, "name": "Test"}).to_string().as_bytes(),
+        )
     }
 
     fn token(&self) -> String {
@@ -95,7 +128,10 @@ impl Host {
     }
 
     fn upload(&self, token: &str, name: &str, bytes: &[u8]) -> (u16, Value) {
-        let sum: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let sum: String = Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         self.post(&format!("/v1/files?name={name}&sha256={sum}"), token, bytes)
     }
 
@@ -104,7 +140,10 @@ impl Host {
         if let MaybeTlsStream::Plain(s) = socket.get_mut() {
             s.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
         }
-        let mut link = Link { socket, welcome: Value::Null };
+        let mut link = Link {
+            socket,
+            welcome: Value::Null,
+        };
         link.send(json!({"type": "hello", "token": token}));
         link.welcome = link.next();
         link
@@ -115,8 +154,11 @@ impl Host {
     }
 
     fn begin(&self, link: &mut Link, id: &str, text: &str, more: Value) {
-        let mut m = json!({"type": "start", "id": id, "text": text, "folder": self.work(), "level": "ask"});
-        m.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+        let mut m =
+            json!({"type": "start", "id": id, "text": text, "folder": self.work(), "level": "ask"});
+        m.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().cloned().unwrap_or_default());
         link.send(m);
     }
 }
@@ -160,7 +202,10 @@ impl Link {
 
     fn history(&mut self, session: &str, after: i64) -> Vec<Value> {
         self.send(json!({"type": "open", "session": session, "after": after}));
-        self.until(|v| v["type"] == "events")["events"].as_array().unwrap().clone()
+        self.until(|v| v["type"] == "events")["events"]
+            .as_array()
+            .unwrap()
+            .clone()
     }
 }
 
@@ -173,7 +218,10 @@ fn codes_work_once_and_strangers_are_refused() {
     assert_eq!(h.pair(&code).0, 403, "a code must only work once");
     assert_eq!(h.connect("wrong").welcome["code"], "not_paired");
     assert_eq!(h.upload("wrong", "a.txt", b"x").0, 401);
-    assert_eq!(h.connect(paired["token"].as_str().unwrap()).welcome["type"], "welcome");
+    assert_eq!(
+        h.connect(paired["token"].as_str().unwrap()).welcome["type"],
+        "welcome"
+    );
     // Guessing cancels the codes that are still open.
     let open = h.code();
     for _ in 0..10 {
@@ -190,7 +238,13 @@ fn a_revoked_device_is_cut_off() {
     b.send(json!({"type": "revoke", "device": a.welcome["device"]}));
     assert_eq!(a.until(|v| v["type"] == "problem")["code"], "not_paired");
     assert_eq!(h.connect(&one).welcome["code"], "not_paired");
-    assert_eq!(b.until(|v| v["type"] == "devices")["devices"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        b.until(|v| v["type"] == "devices")["devices"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -198,13 +252,20 @@ fn approvals_reach_claude_as_given() {
     let h = start();
     let mut l = h.connect(&h.token());
     for (id, decision, want) in [
-        ("session-once", "once", json!({"behavior": "allow", "updatedInput": {"command": "touch x", "description": "Make a file"}})),
+        (
+            "session-once",
+            "once",
+            json!({"behavior": "allow", "updatedInput": {"command": "touch x", "description": "Make a file"}}),
+        ),
         ("session-deny", "deny", json!({"behavior": "deny"})),
         ("session-always", "session", json!({"behavior": "allow"})),
     ] {
         h.begin(&mut l, id, "ask", json!({}));
         let card = l.kind("approval");
-        assert_eq!((&card["tool"], &card["detail"]), (&json!("Bash"), &json!("touch x")));
+        assert_eq!(
+            (&card["tool"], &card["detail"]),
+            (&json!("Bash"), &json!("touch x"))
+        );
         assert_eq!(card["session_rule"], json!(["touch *"]));
         l.state("waiting");
         l.send(json!({"type": "answer", "id": "a", "session": id, "request": "r1", "decision": decision}));
@@ -228,10 +289,18 @@ fn questions_and_full_auto() {
     h.begin(&mut l, "session-q", "question", json!({"level": "full"}));
     assert_eq!(l.kind("question")["questions"][0]["question"], "Tea?");
     l.send(json!({"type": "answer", "id": "a", "session": "session-q", "request": "r1", "decision": "once", "answers": {"Tea?": "Yes"}}));
-    assert!(l.kind("text")["text"].as_str().unwrap().contains(r#""answers":{"Tea?":"Yes"}"#));
+    assert!(
+        l.kind("text")["text"]
+            .as_str()
+            .unwrap()
+            .contains(r#""answers":{"Tea?":"Yes"}"#)
+    );
     l.state("done");
     l.send(json!({"type": "send", "id": "m1", "session": "session-q", "text": "ask"}));
-    assert!(l.kind("text")["text"].as_str().unwrap().contains("allow"), "full auto does not ask");
+    assert!(
+        l.kind("text")["text"].as_str().unwrap().contains("allow"),
+        "full auto does not ask"
+    );
 }
 
 #[test]
@@ -241,7 +310,9 @@ fn nothing_is_missed_or_repeated_after_losing_signal() {
     let mut l = h.connect(&token);
     h.begin(&mut l, "session-1", "ask", json!({}));
     l.kind("approval");
-    let seen = l.history("session-1", 0).last().unwrap()["seq"].as_i64().unwrap();
+    let seen = l.history("session-1", 0).last().unwrap()["seq"]
+        .as_i64()
+        .unwrap();
     drop(l); // No goodbye.
     let mut l = h.connect(&token);
     assert_eq!(l.welcome["sessions"][0]["state"], "waiting");
@@ -257,25 +328,52 @@ fn nothing_is_missed_or_repeated_after_losing_signal() {
     l.state("done");
     let all = l.history("session-1", 0);
     let missed = l.history("session-1", seen);
-    assert_eq!(all.iter().filter(|e| e["data"]["kind"] == "user").count(), 2);
-    assert_eq!(all.iter().filter(|e| e["data"]["kind"] == "answered").count(), 1);
-    assert_eq!(missed, all.iter().filter(|e| e["seq"].as_i64() > Some(seen)).cloned().collect::<Vec<_>>());
+    assert_eq!(
+        all.iter().filter(|e| e["data"]["kind"] == "user").count(),
+        2
+    );
+    assert_eq!(
+        all.iter()
+            .filter(|e| e["data"]["kind"] == "answered")
+            .count(),
+        1
+    );
+    assert_eq!(
+        missed,
+        all.iter()
+            .filter(|e| e["seq"].as_i64() > Some(seen))
+            .cloned()
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
 fn stop_works_even_if_claude_ignores_it() {
     let h = start();
     let mut l = h.connect(&h.token());
-    for (id, text) in [("session-slow", "slow"), ("session-asking", "ask"), ("session-stubborn", "stubborn")] {
+    for (id, text) in [
+        ("session-slow", "slow"),
+        ("session-asking", "ask"),
+        ("session-stubborn", "stubborn"),
+    ] {
         h.begin(&mut l, id, text, json!({}));
         l.state(if text == "ask" { "waiting" } else { "working" });
         sleep(Duration::from_millis(500));
         let t = Instant::now();
         l.send(json!({"type": "stop", "session": id}));
         l.state("stopped");
-        assert!(t.elapsed() < Duration::from_secs(if text == "stubborn" { 8 } else { 2 }), "{text}");
-        l.send(json!({"type": "send", "id": format!("again-{id}"), "session": id, "text": "hello"}));
-        assert_eq!(l.kind("text")["text"], "You said: hello", "{text}: still usable");
+        assert!(
+            t.elapsed() < Duration::from_secs(if text == "stubborn" { 8 } else { 2 }),
+            "{text}"
+        );
+        l.send(
+            json!({"type": "send", "id": format!("again-{id}"), "session": id, "text": "hello"}),
+        );
+        assert_eq!(
+            l.kind("text")["text"],
+            "You said: hello",
+            "{text}: still usable"
+        );
         l.state("done");
     }
 }
@@ -284,15 +382,28 @@ fn stop_works_even_if_claude_ignores_it() {
 fn failures_are_reported_and_can_be_retried() {
     let h = start();
     let mut l = h.connect(&h.token());
-    for (id, text, why) in [("session-crash", "crash", "the fake broke"), ("session-fail", "fail", "Please run /login")] {
+    for (id, text, why) in [
+        ("session-crash", "crash", "the fake broke"),
+        ("session-fail", "fail", "Please run /login"),
+    ] {
         h.begin(&mut l, id, text, json!({}));
         assert_eq!(l.kind("error")["text"], why);
         l.state("failed");
         l.send(json!({"type": "send", "id": format!("m-{id}"), "session": id, "text": "hi"}));
         l.state("done");
     }
-    h.begin(&mut l, "session-nowhere", "hi", json!({"folder": "/no/such/folder"}));
-    assert!(l.until(|v| v["type"] == "problem")["detail"].as_str().unwrap().contains("no folder"));
+    h.begin(
+        &mut l,
+        "session-nowhere",
+        "hi",
+        json!({"folder": "/no/such/folder"}),
+    );
+    assert!(
+        l.until(|v| v["type"] == "problem")["detail"]
+            .as_str()
+            .unwrap()
+            .contains("no folder")
+    );
     h.begin(&mut l, "../../escape", "hi", json!({}));
     assert_eq!(l.until(|v| v["type"] == "problem")["id"], "../../escape");
 }
@@ -311,10 +422,23 @@ fn a_restart_keeps_everything_and_resumes() {
     h.child.wait().unwrap();
     h.child = launch(&h.dir, h.port);
     let mut l = h.connect(&token);
-    let states: Vec<_> = l.welcome["sessions"].as_array().unwrap().iter().map(|s| (s["id"].clone(), s["state"].clone())).collect();
-    assert!(states.contains(&(json!("session-1"), json!("done"))) && states.contains(&(json!("session-2"), json!("stopped"))));
+    let states: Vec<_> = l.welcome["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["id"].clone(), s["state"].clone()))
+        .collect();
+    assert!(
+        states.contains(&(json!("session-1"), json!("done")))
+            && states.contains(&(json!("session-2"), json!("stopped")))
+    );
     l.send(json!({"type": "send", "id": "m1", "session": "session-1", "text": "args"}));
-    assert!(l.kind("text")["text"].as_str().unwrap().contains(r#""--resume","fake""#));
+    assert!(
+        l.kind("text")["text"]
+            .as_str()
+            .unwrap()
+            .contains(r#""--resume","fake""#)
+    );
 }
 
 #[test]
@@ -322,7 +446,8 @@ fn a_folders_own_settings_need_permission() {
     let h = start();
     let mut l = h.connect(&h.token());
     let sources = |l: &mut Link| {
-        let args: Vec<String> = serde_json::from_str(l.kind("text")["text"].as_str().unwrap()).unwrap();
+        let args: Vec<String> =
+            serde_json::from_str(l.kind("text")["text"].as_str().unwrap()).unwrap();
         args[args.iter().position(|a| a == "--setting-sources").unwrap() + 1].clone()
     };
     h.begin(&mut l, "session-plain", "args", json!({}));
@@ -348,20 +473,44 @@ fn attachments_arrive_intact_and_in_their_own_folder() {
     let (_, file) = h.upload(&token, "Caf%C3%A9%20%C2%A35.pdf", &big);
     let (_, same) = h.upload(&token, "Caf%C3%A9%20%C2%A35.pdf", b"other");
     assert_eq!(picture["name"], "photo.png");
-    assert_eq!(h.post(&format!("/v1/files?name=a&sha256={}", "0".repeat(64)), &token, b"x").0, 400);
-    h.begin(&mut l, "session-files", "content", json!({"files": [picture["id"], file["id"], same["id"]]}));
+    assert_eq!(
+        h.post(
+            &format!("/v1/files?name=a&sha256={}", "0".repeat(64)),
+            &token,
+            b"x"
+        )
+        .0,
+        400
+    );
+    h.begin(
+        &mut l,
+        "session-files",
+        "content",
+        json!({"files": [picture["id"], file["id"], same["id"]]}),
+    );
     let sent: Value = serde_json::from_str(l.kind("text")["text"].as_str().unwrap()).unwrap();
     assert_eq!(sent[0]["source"]["media_type"], "image/png");
     let inbox = h.dir.join("data/inbox/session-files");
     assert_eq!(std::fs::read(inbox.join("photo.png")).unwrap(), png);
     assert_eq!(std::fs::read(inbox.join("Café £5.pdf")).unwrap(), big);
-    assert_eq!(std::fs::read(inbox.join("Café £5 (2).pdf")).unwrap(), b"other");
-    assert!(sent[1]["text"].as_str().unwrap().contains("Café £5 (2).pdf"));
+    assert_eq!(
+        std::fs::read(inbox.join("Café £5 (2).pdf")).unwrap(),
+        b"other"
+    );
+    assert!(
+        sent[1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Café £5 (2).pdf")
+    );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!((mode(&inbox), mode(&inbox.join("photo.png"))), (0o700, 0o600));
+        assert_eq!(
+            (mode(&inbox), mode(&inbox.join("photo.png"))),
+            (0o700, 0o600)
+        );
     }
     l.state("done");
     // A file belongs to one message, and goes when its task does.
@@ -370,4 +519,28 @@ fn attachments_arrive_intact_and_in_their_own_folder() {
     l.send(json!({"type": "remove", "session": "session-files"}));
     l.until(|v| v["type"] == "removed");
     assert!(!inbox.exists());
+}
+
+/// npm installs Claude Code as a batch file, which needs care with arguments.
+#[cfg(windows)]
+#[test]
+fn a_batch_file_launcher_works() {
+    let mut h = start();
+    h.child.kill().unwrap();
+    h.child.wait().unwrap();
+    let shim = h.dir.join("claude.cmd");
+    std::fs::write(&shim, format!("@\"{}\" %*\r\n", fake().display())).unwrap();
+    h.child = launch_with(&h.dir, h.port, &shim);
+    let mut l = h.connect(&h.token());
+    h.begin(&mut l, "session-1", "args", json!({}));
+    let args: Vec<String> = serde_json::from_str(l.kind("text")["text"].as_str().unwrap()).unwrap();
+    assert!(
+        args.iter()
+            .any(|a| a.contains("`color: gray` as a grey colour"))
+    );
+    l.state("done");
+    h.begin(&mut l, "session-2", "stubborn", json!({}));
+    l.state("working");
+    l.send(json!({"type": "stop", "session": "session-2"}));
+    l.state("stopped");
 }

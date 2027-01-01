@@ -9,11 +9,15 @@ fn say(v: Value) {
 }
 
 fn text(t: &str) {
-    say(json!({"type": "assistant", "session_id": "fake", "message": {"content": [{"type": "text", "text": t}]}}));
+    say(
+        json!({"type": "assistant", "session_id": "fake", "message": {"content": [{"type": "text", "text": t}]}}),
+    );
 }
 
 fn done() {
-    say(json!({"type": "result", "subtype": "success", "session_id": "fake", "is_error": false, "duration_ms": 5}));
+    say(
+        json!({"type": "result", "subtype": "success", "session_id": "fake", "is_error": false, "duration_ms": 5}),
+    );
 }
 
 fn main() {
@@ -26,7 +30,11 @@ fn main() {
     });
     while let Some(m) = input.next() {
         let content = &m["message"]["content"];
-        let last = content.as_array().and_then(|c| c.last()).cloned().unwrap_or_default();
+        let last = content
+            .as_array()
+            .and_then(|c| c.last())
+            .cloned()
+            .unwrap_or_default();
         let ask = last["text"].as_str().unwrap_or("").to_string();
         match ask.split_whitespace().next().unwrap_or("") {
             "args" => text(&json!(args).to_string()),
@@ -36,31 +44,47 @@ fn main() {
                 std::process::exit(3);
             }
             "fail" => {
-                say(json!({"type": "result", "subtype": "success", "session_id": "fake", "is_error": true, "result": "Please run /login"}));
+                say(
+                    json!({"type": "result", "subtype": "success", "session_id": "fake", "is_error": true, "result": "Please run /login"}),
+                );
                 continue;
             }
             "slow" => {
                 let stop = input.next().expect("closed while waiting for stop");
                 assert_eq!(stop["request"]["subtype"], "interrupt");
-                say(json!({"type": "result", "subtype": "error_during_execution", "session_id": "fake", "is_error": true}));
+                say(
+                    json!({"type": "result", "subtype": "error_during_execution", "session_id": "fake", "is_error": true}),
+                );
                 continue;
             }
             "stubborn" => std::thread::sleep(std::time::Duration::from_secs(600)),
             word @ ("ask" | "question") => {
                 let (tool, given) = if word == "ask" {
-                    ("Bash", json!({"command": "touch x", "description": "Make a file"}))
+                    (
+                        "Bash",
+                        json!({"command": "touch x", "description": "Make a file"}),
+                    )
                 } else {
-                    ("AskUserQuestion", json!({"questions": [{"question": "Tea?", "header": "Drink", "multiSelect": false,
-                        "options": [{"label": "Yes", "description": ""}, {"label": "No", "description": ""}]}]}))
+                    (
+                        "AskUserQuestion",
+                        json!({"questions": [{"question": "Tea?", "header": "Drink", "multiSelect": false,
+                        "options": [{"label": "Yes", "description": ""}, {"label": "No", "description": ""}]}]}),
+                    )
                 };
-                say(json!({"type": "assistant", "session_id": "fake", "message": {"content": [{"type": "tool_use", "id": "t1", "name": tool, "input": given}]}}));
-                say(json!({"type": "control_request", "request_id": "r1", "request": {"subtype": "can_use_tool", "tool_name": tool, "input": given, "tool_use_id": "t1",
+                say(
+                    json!({"type": "assistant", "session_id": "fake", "message": {"content": [{"type": "tool_use", "id": "t1", "name": tool, "input": given}]}}),
+                );
+                say(
+                    json!({"type": "control_request", "request_id": "r1", "request": {"subtype": "can_use_tool", "tool_name": tool, "input": given, "tool_use_id": "t1",
                     "permission_suggestions": [
                         {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "touch *"}], "behavior": "allow", "destination": "localSettings"},
-                        {"type": "setMode", "mode": "acceptEdits", "destination": "session"}]}}));
+                        {"type": "setMode", "mode": "acceptEdits", "destination": "session"}]}}),
+                );
                 let reply = input.next().expect("closed while waiting for an answer");
                 if reply["request"]["subtype"] == "interrupt" {
-                    say(json!({"type": "result", "subtype": "error_during_execution", "session_id": "fake", "is_error": true}));
+                    say(
+                        json!({"type": "result", "subtype": "error_during_execution", "session_id": "fake", "is_error": true}),
+                    );
                     continue;
                 }
                 text(&reply["response"]["response"].to_string());

@@ -142,7 +142,11 @@ impl Desktop {
             "/org/a11y/bus",
             Some("org.freedesktop.DBus.Properties"),
             "Set",
-            &("org.a11y.Status", "IsEnabled", zbus::zvariant::Value::from(true)),
+            &(
+                "org.a11y.Status",
+                "IsEnabled",
+                zbus::zvariant::Value::from(true),
+            ),
         );
         let a11y = blocking::connection::Builder::address(address.as_str())?
             .method_timeout(Duration::from_secs(2)) // One frozen app must not freeze us.
@@ -346,7 +350,9 @@ impl Desktop {
             0 => Err(anyhow!("nothing visible is named {name:?}")),
             n => {
                 let roles: Vec<_> = hits.iter().map(|h| h.role.as_str()).collect();
-                Err(anyhow!("{n} elements are named {name:?}; give a role: {roles:?}"))
+                Err(anyhow!(
+                    "{n} elements are named {name:?}; give a role: {roles:?}"
+                ))
             }
         }
     }
@@ -372,9 +378,11 @@ impl Desktop {
 
     /// The topmost window at a real position.
     fn window_at(&self, x: i32, y: i32) -> Res<Option<Window>> {
-        Ok(self.windows()?.into_iter().rev().find(|w| {
-            w.rect.contains(x, y)
-        }))
+        Ok(self
+            .windows()?
+            .into_iter()
+            .rev()
+            .find(|w| w.rect.contains(x, y)))
     }
 
     /// The window a control is in: the one its program describes, at that place.
@@ -409,7 +417,9 @@ impl Desktop {
         let exact = all.iter().rev().find(|w| w.title == title);
         let part = || {
             let t = title.to_lowercase();
-            all.iter().rev().find(|w| w.title.to_lowercase().contains(&t))
+            all.iter()
+                .rev()
+                .find(|w| w.title.to_lowercase().contains(&t))
         };
         exact
             .or_else(part)
@@ -434,7 +444,10 @@ impl Desktop {
     /// Press a key or shortcut such as `Enter` or `ctrl+shift+s`.
     pub fn press(&self, combo: &str) -> Res<()> {
         let mut parts: Vec<&str> = combo.split('+').map(str::trim).collect();
-        let key = parts.pop().filter(|k| !k.is_empty()).context("no key given")?;
+        let key = parts
+            .pop()
+            .filter(|k| !k.is_empty())
+            .context("no key given")?;
         let mut held = vec![];
         for m in parts {
             let sym = match m.to_lowercase().as_str() {
@@ -444,7 +457,10 @@ impl Desktop {
                 "super" | "win" | "meta" => 0xffeb,
                 _ => bail!("unknown modifier {m:?}"),
             };
-            held.push(self.existing_key(sym).context("this keyboard has no such modifier")?);
+            held.push(
+                self.existing_key(sym)
+                    .context("this keyboard has no such modifier")?,
+            );
         }
         let lower = key.to_lowercase();
         let sym = match lower.as_str() {
@@ -462,7 +478,10 @@ impl Desktop {
             "pagedown" | "page_down" => 0xff56,
             "end" => 0xff57,
             "space" => 0x20,
-            k => match (k.strip_prefix('f').and_then(|n| n.parse::<u32>().ok()), key.chars().count()) {
+            k => match (
+                k.strip_prefix('f').and_then(|n| n.parse::<u32>().ok()),
+                key.chars().count(),
+            ) {
                 (Some(n @ 1..=12), _) => 0xffbd + n,
                 (_, 1) => keysym(lower.chars().next().unwrap_or(' ')),
                 _ => bail!("unknown key {key:?}"),
@@ -489,7 +508,12 @@ impl Desktop {
     /// A key that already types this without a modifier.
     fn existing_key(&self, sym: u32) -> Option<u8> {
         let (min, max) = (self.x.setup().min_keycode, self.x.setup().max_keycode);
-        let map = self.x.get_keyboard_mapping(min, max - min + 1).ok()?.reply().ok()?;
+        let map = self
+            .x
+            .get_keyboard_mapping(min, max - min + 1)
+            .ok()?
+            .reply()
+            .ok()?;
         map.keysyms
             .chunks(map.keysyms_per_keycode as usize)
             .position(|k| k.first() == Some(&sym))

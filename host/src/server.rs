@@ -41,7 +41,10 @@ type App = Shared<Arc<Hub>>;
 
 pub fn router(hub: Arc<Hub>, web: Option<PathBuf>) -> Router {
     let set = |name: &'static str, value: &'static str| {
-        SetResponseHeaderLayer::overriding(HeaderName::from_static(name), HeaderValue::from_static(value))
+        SetResponseHeaderLayer::overriding(
+            HeaderName::from_static(name),
+            HeaderValue::from_static(value),
+        )
     };
     let api = Router::new()
         .route("/v1/pair", post(pair).layer(DefaultBodyLimit::max(4096)))
@@ -64,7 +67,11 @@ pub fn router(hub: Arc<Hub>, web: Option<PathBuf>) -> Router {
 }
 
 fn problem(status: StatusCode, code: &str, detail: impl ToString) -> Response {
-    (status, Json(json!({"code": code, "detail": detail.to_string()}))).into_response()
+    (
+        status,
+        Json(json!({"code": code, "detail": detail.to_string()})),
+    )
+        .into_response()
 }
 
 #[allow(clippy::result_large_err)]
@@ -83,7 +90,12 @@ struct PairRequest {
 }
 
 async fn pair(Shared(hub): App, Json(r): Json<PairRequest>) -> Response {
-    let name: String = r.name.chars().filter(|c| !c.is_control()).take(60).collect();
+    let name: String = r
+        .name
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(60)
+        .collect();
     match hub.store.pair(&r.code, &name) {
         Ok(Some((id, token))) => {
             println!("Paired with {name}.");
@@ -100,7 +112,12 @@ struct Upload {
     sha256: String,
 }
 
-async fn upload(Shared(hub): App, Query(q): Query<Upload>, headers: HeaderMap, body: Body) -> Response {
+async fn upload(
+    Shared(hub): App,
+    Query(q): Query<Upload>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
     if let Err(r) = device(&hub, &headers) {
         return r;
     }
@@ -129,13 +146,20 @@ async fn save(hub: &Hub, q: &Upload, body: Body) -> Result<File> {
         {
             let part = part.context("the upload was cut off")?;
             size += part.len() as u64;
-            ensure!(size <= MAX_FILE, "the file is larger than {} MB", MAX_FILE / 1024 / 1024);
+            ensure!(
+                size <= MAX_FILE,
+                "the file is larger than {} MB",
+                MAX_FILE / 1024 / 1024
+            );
             hash.update(&part);
             file.write_all(&part).await?;
         }
         file.flush().await?;
         let sum: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        ensure!(sum.eq_ignore_ascii_case(&q.sha256), "the file changed on the way");
+        ensure!(
+            sum.eq_ignore_ascii_case(&q.sha256),
+            "the file changed on the way"
+        );
         // Marks it as downloaded, so Windows warns before opening it.
         #[cfg(windows)]
         let _ = tokio::fs::write(
@@ -148,7 +172,12 @@ async fn save(hub: &Hub, q: &Upload, body: Body) -> Result<File> {
     .await;
     match got {
         Ok(size) => {
-            let f = File { id, name, path: path.display().to_string(), size };
+            let f = File {
+                id,
+                name,
+                path: path.display().to_string(),
+                size,
+            };
             hub.store.add_file(&f)?;
             Ok(f)
         }
@@ -165,7 +194,11 @@ async fn show_screen(Shared(hub): App, headers: HeaderMap) -> Response {
     }
     match screen::capture().await {
         Ok(v) => Json(v).into_response(),
-        Err(e) => problem(StatusCode::SERVICE_UNAVAILABLE, "no_screen", format!("{e:#}")),
+        Err(e) => problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no_screen",
+            format!("{e:#}"),
+        ),
     }
 }
 
@@ -183,14 +216,19 @@ async fn summarise(Shared(hub): App, headers: HeaderMap) -> Response {
     };
     match run.await {
         Ok(v) => Json(v).into_response(),
-        Err(e) => problem(StatusCode::SERVICE_UNAVAILABLE, "no_summary", format!("{e:#}")),
+        Err(e) => problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no_summary",
+            format!("{e:#}"),
+        ),
     }
 }
 
 async fn live(Shared(hub): App, ws: WebSocketUpgrade) -> Response {
-    ws.max_message_size(1 << 20).on_upgrade(|socket| async move {
-        let _ = Live { hub, socket }.run().await;
-    })
+    ws.max_message_size(1 << 20)
+        .on_upgrade(|socket| async move {
+            let _ = Live { hub, socket }.run().await;
+        })
 }
 
 struct Live {
@@ -201,7 +239,11 @@ struct Live {
 impl Live {
     async fn send(&mut self, m: &ToApp) -> Result<()> {
         let text = serde_json::to_string(m)?;
-        timeout(Duration::from_secs(30), self.socket.send(Message::text(text))).await??;
+        timeout(
+            Duration::from_secs(30),
+            self.socket.send(Message::text(text)),
+        )
+        .await??;
         Ok(())
     }
 
@@ -209,12 +251,20 @@ impl Live {
         // Listen before taking the snapshot, so nothing falls between them.
         let mut news = self.hub.news.subscribe();
         let hello = timeout(Duration::from_secs(10), self.socket.recv()).await?;
-        let me = match hello.context("closed")??.to_text().map(serde_json::from_str) {
+        let me = match hello
+            .context("closed")??
+            .to_text()
+            .map(serde_json::from_str)
+        {
             Ok(Ok(FromApp::Hello { token })) => self.hub.store.device(&token)?,
             _ => None,
         };
         let Some(me) = me else {
-            let m = ToApp::Problem { code: "not_paired", detail: String::new(), id: None };
+            let m = ToApp::Problem {
+                code: "not_paired",
+                detail: String::new(),
+                id: None,
+            };
             return self.send(&m).await;
         };
         let welcome = ToApp::Welcome {
@@ -278,7 +328,10 @@ impl Live {
     }
 
     fn files(&self, ids: &[String]) -> Result<Vec<File>> {
-        ensure!(ids.len() <= MAX_FILES, "at most {MAX_FILES} files can be attached");
+        ensure!(
+            ids.len() <= MAX_FILES,
+            "at most {MAX_FILES} files can be attached"
+        );
         ids.iter().map(|id| self.hub.store.new_file(id)).collect()
     }
 
@@ -286,10 +339,19 @@ impl Live {
         let hub = self.hub.clone();
         match m {
             FromApp::Hello { .. } => bail!("already connected"),
-            FromApp::Start { id, text, files, folder, level, apps, trust } => {
+            FromApp::Start {
+                id,
+                text,
+                files,
+                folder,
+                level,
+                apps,
+                trust,
+            } => {
                 // It becomes a folder name.
                 ensure!(
-                    (8..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
+                    (8..=64).contains(&id.len())
+                        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
                     "invalid session id"
                 );
                 ensure!(text.len() <= MAX_TEXT, "the message is too long");
@@ -310,7 +372,9 @@ impl Live {
                     hub.store.set_trust(&folder, t)?;
                 }
                 let first = text.lines().find(|l| !l.trim().is_empty());
-                let title = first.map(|l| cut(l.trim(), 120)).or(files.first().map(|f| f.name.clone()));
+                let title = first
+                    .map(|l| cut(l.trim(), 120))
+                    .or(files.first().map(|f| f.name.clone()));
                 let mut row = Session {
                     id: id.clone(),
                     title: title.context("there is nothing to do")?,
@@ -327,9 +391,17 @@ impl Live {
                 hub.tell(&id, Command::Send { text, files }).await?;
                 self.send(&ToApp::Received { id }).await
             }
-            FromApp::Send { id, session, text, files } => {
+            FromApp::Send {
+                id,
+                session,
+                text,
+                files,
+            } => {
                 ensure!(text.len() <= MAX_TEXT, "the message is too long");
-                ensure!(hub.store.session(&session)?.is_some(), "this task no longer exists");
+                ensure!(
+                    hub.store.session(&session)?.is_some(),
+                    "this task no longer exists"
+                );
                 if !hub.store.first_time(&id)? {
                     return self.send(&ToApp::Received { id }).await;
                 }
@@ -341,8 +413,22 @@ impl Live {
                 let events = hub.store.events(&session, after)?;
                 self.send(&ToApp::Events { session, events }).await
             }
-            FromApp::Answer { id, session, request, decision, answers } => {
-                hub.tell(&session, Command::Answer { request, decision, answers }).await?;
+            FromApp::Answer {
+                id,
+                session,
+                request,
+                decision,
+                answers,
+            } => {
+                hub.tell(
+                    &session,
+                    Command::Answer {
+                        request,
+                        decision,
+                        answers,
+                    },
+                )
+                .await?;
                 self.send(&ToApp::Received { id }).await
             }
             FromApp::Stop { session } => hub.tell(&session, Command::Stop).await,
@@ -388,12 +474,20 @@ pub fn host_name() -> String {
     let named = if cfg!(windows) {
         std::env::var("COMPUTERNAME").ok()
     } else {
-        std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().into())
+        std::fs::read_to_string("/etc/hostname")
+            .ok()
+            .map(|s| s.trim().into())
     };
-    named.filter(|n| !n.is_empty()).unwrap_or_else(|| "This computer".into())
+    named
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "This computer".into())
 }
 
-pub async fn listen(app: Router, addresses: Vec<SocketAddr>, stop: impl Future<Output = ()>) -> Result<()> {
+pub async fn listen(
+    app: Router,
+    addresses: Vec<SocketAddr>,
+    stop: impl Future<Output = ()>,
+) -> Result<()> {
     let mut tasks = tokio::task::JoinSet::new();
     for a in addresses {
         let listener = tokio::net::TcpListener::bind(a)

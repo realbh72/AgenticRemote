@@ -93,13 +93,21 @@ impl Claude {
             .args(["--permission-prompt-tool", "stdio"])
             .args([
                 "--permission-mode",
-                if s.level == Level::Edits { "acceptEdits" } else { "default" },
+                if s.level == Level::Edits {
+                    "acceptEdits"
+                } else {
+                    "default"
+                },
             ])
             // A folder's own settings can run programs, so they are only used
             // once the user has said they trust the folder.
             .args([
                 "--setting-sources",
-                if s.trusted { "user,project,local" } else { "user" },
+                if s.trusted {
+                    "user,project,local"
+                } else {
+                    "user"
+                },
             ])
             .args(["--append-system-prompt", INSTRUCTIONS])
             .arg("--add-dir")
@@ -178,9 +186,11 @@ impl Claude {
 
     pub async fn interrupt(&mut self) -> Result<()> {
         self.next += 1;
-        self.write(json!({"type": "control_request", "request_id": format!("stop-{}", self.next),
-            "request": {"subtype": "interrupt"}}))
-            .await
+        self.write(
+            json!({"type": "control_request", "request_id": format!("stop-{}", self.next),
+            "request": {"subtype": "interrupt"}}),
+        )
+        .await
     }
 
     /// Stop it and everything it started.

@@ -91,7 +91,10 @@ fn tailscale_ip() -> Result<Ipv4Addr> {
         .context("Tailscale is not connected. Run `tailscale up` first")?;
     // 100.64.0.0/10, so a mistake can never open a port to everyone nearby.
     let [a, b, ..] = ip.octets();
-    anyhow::ensure!(a == 100 && (64..128).contains(&b), "{ip} is not a Tailscale address");
+    anyhow::ensure!(
+        a == 100 && (64..128).contains(&b),
+        "{ip} is not a Tailscale address"
+    );
     Ok(ip)
 }
 
@@ -100,7 +103,10 @@ fn show_code(store: &Store, url: &str) -> Result<()> {
     // After the #, so it never reaches a server log.
     let link = format!("{url}/#pair={code}");
     if let Ok(qr) = qrcode::QrCode::new(&link) {
-        println!("{}", qr.render::<qrcode::render::unicode::Dense1x2>().build());
+        println!(
+            "{}",
+            qr.render::<qrcode::render::unicode::Dense1x2>().build()
+        );
     }
     println!("On your other device, scan this or open:\n\n  {link}\n");
     println!("Or type this into the app:\n\n  Address: {url}\n  Code:    {code}\n");
@@ -180,14 +186,18 @@ async fn main() -> Result<()> {
                 Some(p) => claude::version(p).await,
                 None => None,
             };
-            let web = o.web.or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("web")));
+            let web = o
+                .web
+                .or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("web")));
             let web = web.filter(|d| d.join("index.html").is_file());
             let hub = hub::Hub::new(o.data, program.filter(|_| version.is_some()), version)?;
             std::fs::write(&saved, &url)?;
             println!("AgenticRemote is running at {url}");
             match &hub.version {
                 Some(v) => println!("Using {v}"),
-                None => println!("Claude Code was not found. Install it, run `claude` to sign in, then start this again."),
+                None => println!(
+                    "Claude Code was not found. Install it, run `claude` to sign in, then start this again."
+                ),
             }
             if !screen::available() {
                 println!("Showing and controlling the screen needs Linux with X11, so it is off.");

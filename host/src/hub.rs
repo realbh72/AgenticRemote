@@ -32,7 +32,11 @@ pub struct Hub {
 }
 
 impl Hub {
-    pub fn new(data: PathBuf, claude: Option<PathBuf>, version: Option<String>) -> Result<Arc<Self>> {
+    pub fn new(
+        data: PathBuf,
+        claude: Option<PathBuf>,
+        version: Option<String>,
+    ) -> Result<Arc<Self>> {
         private_dir(&data)?;
         let store = Store::open(&data)?;
         for path in store.stale_files()? {
@@ -65,7 +69,10 @@ impl Hub {
 
     pub fn log(&self, session: &str, data: Value) {
         match self.store.log(session, data) {
-            Ok(event) => self.send(ToApp::Event { session: session.into(), event }),
+            Ok(event) => self.send(ToApp::Event {
+                session: session.into(),
+                event,
+            }),
             Err(e) => eprintln!("could not save an event: {e:#}"),
         }
     }
@@ -96,7 +103,11 @@ impl Hub {
     }
 
     pub async fn remove(&self, id: &str) -> Result<()> {
-        let tx = self.running.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        let tx = self
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
         if let Some(tx) = tx {
             let _ = tx.send(Command::End).await;
             // Wait for its Claude process to be gone before deleting its files.
@@ -112,7 +123,12 @@ impl Hub {
 
     /// Stop every Claude process before we exit.
     pub async fn close(&self) {
-        let all: Vec<_> = self.running.lock().unwrap_or_else(|e| e.into_inner()).drain().collect();
+        let all: Vec<_> = self
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain()
+            .collect();
         for (_, tx) in all {
             let _ = tx.send(Command::End).await;
             tx.closed().await;
@@ -138,7 +154,8 @@ impl Hub {
         if let Some(dir) = Path::new(&f.path).parent() {
             let _ = std::fs::remove_dir(dir);
         }
-        self.store.use_file(&f.id, session, &to.display().to_string())?;
+        self.store
+            .use_file(&f.id, session, &to.display().to_string())?;
         Ok(to)
     }
 }
