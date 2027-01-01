@@ -139,6 +139,8 @@ private fun Tasks(model: Model, modifier: Modifier) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // An empty list on top would hide this from screen readers.
+            return@Scaffold
         }
         LazyColumn(
             Modifier.padding(inside).fillMaxSize(),

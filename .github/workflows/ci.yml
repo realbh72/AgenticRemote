@@ -81,6 +81,7 @@ jobs:
           for kind in phone wide; do
             node app/e2e/web.cjs "$PWD/host-build/agenticremote$exe" "$PWD/host-build/examples/fake_claude$exe" "$PWD/web-build" shots $kind
           done
+          node app/e2e/typing.cjs "$PWD/host-build/agenticremote$exe" "$PWD/web-build" 7720 2 2
       - uses: actions/upload-artifact@v7
         if: always()
         with:
