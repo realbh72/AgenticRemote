@@ -1,0 +1,46 @@
+# Publishes a pre-release when notes for a new version reach main.
+# The newest docs/releases/vX.Y.Z.md names the version. Other branches only build.
+name: Release
+on:
+  push:
+    paths: [docs/releases/**, .github/workflows/release.yml]
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find the version
+        id: version
+        run: |
+          tag=$(basename -s .md docs/releases/v*.md | sort -V | tail -n 1)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          published=$(gh release list --limit 200 --json tagName --jq "any(.[]; .tagName == \"$tag\")")
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "$tag, already published: $published"
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.published == 'false'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the Android app and web demo
+        if: steps.version.outputs.published == 'false'
+        working-directory: experiments/m0/app
+        run: ./gradlew -PappVersion="${TAG#v}" :androidApp:assembleDebug :shared:wasmJsBrowserDistribution
+      - name: Collect the downloads
+        if: steps.version.outputs.published == 'false'
+        run: |
+          mkdir out
+          cp experiments/m0/app/androidApp/build/outputs/apk/debug/androidApp-debug.apk "out/agenticremote-demo-$TAG.apk"
+          (cd experiments/m0/app/shared/build/dist/wasmJs/productionExecutable && zip -qr "$GITHUB_WORKSPACE/out/agenticremote-web-demo-$TAG.zip" .)
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Publish
+        if: steps.version.outputs.published == 'false' && github.ref == 'refs/heads/main'
+        run: gh release create "$TAG" out/* --target "$GITHUB_SHA" --prerelease --title "AgenticRemote $TAG" --notes-file "docs/releases/$TAG.md"

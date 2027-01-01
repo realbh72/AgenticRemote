@@ -346,6 +346,7 @@ Live screen view and manual takeover, voice input, scheduled tasks, other agents
 | 2027-01-01 | Apache-2.0 licence | `LICENSE` added |
 | 2027-01-01 | Claude only for now | The Codex and ACP adapters leave the roadmap and move to "Later" |
 | 2027-01-01 | Files and images can be attached | Added to M1 for Claude, and to M2 for desktop apps |
+| 2027-01-01 | A website and preview releases on GitHub | Both are published from `main`. Until M1 they offer only the demo, which does not run Claude. Confirming the Claude setup with Anthropic (section 4) still comes before the first release that does |
 
 ### Still open
 

@@ -10,6 +10,8 @@ android {
         applicationId = "remote.agentic.m0"
         minSdk = 29
         targetSdk = 37
+        versionCode = 1
+        versionName = providers.gradleProperty("appVersion").getOrElse("dev")
     }
 }
 
