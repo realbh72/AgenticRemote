@@ -1,0 +1,18 @@
+<resources>
+    <string name="goal">Set up the printer and print a test page</string>
+    <string name="waiting">Waiting for you</string>
+    <string name="working">Working</string>
+    <string name="stopped">Stopped</string>
+    <string name="on_screen">On the screen</string>
+    <string name="captured">Captured at 21:04 on 1 January 2027</string>
+    <string name="no_detail">%1$s: this app shares no details</string>
+    <string name="in_front">%1$s is in front</string>
+    <string name="approval_title">Claude wants to click “Network”</string>
+    <string name="approval_why">In “Choose connection type”, in Printer Setup. This tells the computer how the printer is connected.</string>
+    <string name="allow_once">Allow once</string>
+    <string name="allow_session">Allow for this session</string>
+    <string name="deny">Deny</string>
+    <string name="stop">Stop</string>
+    <string name="summarise">Summarise screen</string>
+    <string name="ask">What should it do next?</string>
+</resources>

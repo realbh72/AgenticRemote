@@ -1,0 +1,124 @@
+{
+  "height": 720,
+  "width": 1280,
+  "windows": [
+    {
+      "accessible": false,
+      "active": false,
+      "items": [],
+      "kind": "unknown",
+      "rect": {
+        "h": 160,
+        "w": 364,
+        "x": 621,
+        "y": 60
+      },
+      "title": "root@vm: /home/user/AgenticRemote/experiments/m0"
+    },
+    {
+      "accessible": true,
+      "active": false,
+      "items": [
+        {
+          "focused": false,
+          "name": "Printer name",
+          "rect": {
+            "h": 34,
+            "w": 396,
+            "x": 73,
+            "y": 92
+          },
+          "role": "text"
+        },
+        {
+          "focused": false,
+          "name": "Admin password",
+          "rect": {
+            "h": 34,
+            "w": 396,
+            "x": 73,
+            "y": 134
+          },
+          "role": "password text"
+        },
+        {
+          "focused": false,
+          "name": "Print on both sides",
+          "rect": {
+            "h": 21,
+            "w": 396,
+            "x": 73,
+            "y": 176
+          },
+          "role": "check box"
+        },
+        {
+          "focused": false,
+          "name": "Save",
+          "rect": {
+            "h": 34,
+            "w": 396,
+            "x": 73,
+            "y": 279
+          },
+          "role": "push button"
+        }
+      ],
+      "kind": "frame",
+      "rect": {
+        "h": 300,
+        "w": 420,
+        "x": 61,
+        "y": 80
+      },
+      "title": "Printer Setup"
+    },
+    {
+      "accessible": true,
+      "active": true,
+      "items": [
+        {
+          "focused": false,
+          "name": "How is the printer connected?",
+          "rect": {
+            "h": 17,
+            "w": 196,
+            "x": 523,
+            "y": 352
+          },
+          "role": "label"
+        },
+        {
+          "focused": true,
+          "name": "USB",
+          "rect": {
+            "h": 34,
+            "w": 96,
+            "x": 523,
+            "y": 369
+          },
+          "role": "push button"
+        },
+        {
+          "focused": false,
+          "name": "Network",
+          "rect": {
+            "h": 34,
+            "w": 96,
+            "x": 623,
+            "y": 369
+          },
+          "role": "push button"
+        }
+      ],
+      "kind": "dialog",
+      "rect": {
+        "h": 55,
+        "w": 200,
+        "x": 521,
+        "y": 350
+      },
+      "title": "Choose connection type"
+    }
+  ]
+}
