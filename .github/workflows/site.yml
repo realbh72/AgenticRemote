@@ -1,15 +1,14 @@
 # Publishes site/ to GitHub Pages, with the web demo built into /demo/.
-# Needs Settings > Pages > Source set to "GitHub Actions" once.
+# Needs Settings > Pages > Source set to "GitHub Actions" once. Other branches only build.
 name: Site
 on:
   push:
-    branches: [main]
     paths: [site/**, experiments/m0/app/**, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,6 +30,7 @@ jobs:
         with:
           path: public
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

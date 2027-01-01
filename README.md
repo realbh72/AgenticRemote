@@ -12,7 +12,7 @@ Tell your computer what to do from your phone. AgenticRemote will run Claude Cod
 ## Publishing
 
 - **Website:** changes to `site/` or the demo on `main` are published by the Site workflow.
-- **Release:** add notes at `docs/releases/v0.0.2.md`, then push the tag `v0.0.2`. The Release workflow builds the downloads and publishes a pre-release.
+- **Release:** add notes for a new version, such as `docs/releases/v0.0.2.md`. When they reach `main`, the Release workflow builds the downloads and publishes a pre-release.
 
 ## Licence
 
