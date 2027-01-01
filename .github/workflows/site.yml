@@ -1,44 +1,31 @@
-# Publishes site/ to GitHub Pages, with the web demo built into /demo/.
-# Needs Settings > Pages > Source set to "GitHub Actions" once. Other branches only build.
+# Publishes site/ to GitHub Pages.
+# Needs Settings > Pages > Source set to "GitHub Actions" once.
 name: Site
 on:
   push:
-    paths: [site/**, experiments/m0/app/**, .github/workflows/site.yml]
+    branches: [main]
+    paths: [site/**, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Build the web demo
-        working-directory: experiments/m0/app
-        run: ./gradlew :shared:wasmJsBrowserDistribution
-      - name: Put the site together
-        run: |
-          cp -r site public
-          cp -r experiments/m0/app/shared/build/dist/wasmJs/productionExecutable public/demo
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: public
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v5
