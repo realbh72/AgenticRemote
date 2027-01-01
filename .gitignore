@@ -1,0 +1,7 @@
+target/
+build/
+.gradle/
+.kotlin/
+node_modules/
+local.properties
+*.log
