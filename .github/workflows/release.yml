@@ -1,0 +1,34 @@
+# Pushing a tag such as v0.0.1 builds the downloads and publishes a pre-release.
+# The notes come from docs/releases/TAG.md, which must exist.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the release notes exist
+        run: test -s "docs/releases/$TAG.md"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the Android app and web demo
+        working-directory: experiments/m0/app
+        run: ./gradlew -PappVersion="${TAG#v}" :androidApp:assembleDebug :shared:wasmJsBrowserDistribution
+      - name: Collect the downloads
+        run: |
+          mkdir out
+          cp experiments/m0/app/androidApp/build/outputs/apk/debug/androidApp-debug.apk "out/agenticremote-demo-$TAG.apk"
+          (cd experiments/m0/app/shared/build/dist/wasmJs/productionExecutable && zip -qr "$GITHUB_WORKSPACE/out/agenticremote-web-demo-$TAG.zip" .)
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Publish
+        run: gh release create "$TAG" out/* --verify-tag --prerelease --title "AgenticRemote $TAG" --notes-file "docs/releases/$TAG.md"
