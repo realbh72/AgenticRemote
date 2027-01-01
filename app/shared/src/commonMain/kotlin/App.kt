@@ -119,7 +119,8 @@ private fun Tasks(model: Model, modifier: Modifier) {
         floatingActionButton = {
             MediumExtendedFloatingActionButton(
                 onClick = { model.go(Place.New) },
-                icon = { Icon(painterResource(Res.drawable.add), null) },
+                // Its text is hidden from screen readers, so the icon carries the name.
+                icon = { Icon(painterResource(Res.drawable.add), stringResource(Res.string.new_task)) },
                 text = { Text(stringResource(Res.string.new_task)) },
             )
         },

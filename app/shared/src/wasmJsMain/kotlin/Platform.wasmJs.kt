@@ -52,7 +52,12 @@ actual fun rememberFilePicker(onPicked: (List<Picked>) -> Unit): () -> Unit = {
     val input = document.createElement("input") as HTMLInputElement
     input.type = "file"
     input.multiple = true
+    // Some browsers ignore, or forget about, a picker that is not in the page.
+    input.style.display = "none"
+    document.body!!.appendChild(input)
+    input.oncancel = { input.remove() }
     input.onchange = {
+        input.remove()
         val files = input.files
         onPicked((0 until (files?.length ?: 0)).mapNotNull { files?.item(it) }.map { f ->
             Picked(f.name, f.size.toDouble().toLong()) { read(f) }

@@ -134,7 +134,12 @@ private fun Entry(i: Item) {
             Surface(shape = MaterialTheme.shapes.extraLarge, color = colours.secondaryContainer) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     if (i.text.isNotBlank()) Text(i.text)
-                    i.files.forEach { Text("📎 $it", style = MaterialTheme.typography.bodyMedium) }
+                    i.files.forEach {
+                        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            Icon(painterResource(Res.drawable.attach), null, Modifier.size(16.dp))
+                            Text(it, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
         }

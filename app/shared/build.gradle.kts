@@ -18,7 +18,12 @@ kotlin {
     jvm()
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs {
-        browser { commonWebpackConfig { outputFileName = "app.js" } }
+        browser {
+            commonWebpackConfig {
+                outputFileName = "app.js"
+                devtool = "source-map" // The host's security policy refuses the usual eval.
+            }
+        }
         binaries.executable()
     }
     sourceSets {

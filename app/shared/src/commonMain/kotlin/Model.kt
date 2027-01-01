@@ -143,6 +143,7 @@ class Model(private val scope: CoroutineScope) {
         sessions.clear()
         events.clear()
         unconfirmed.clear()
+        answering.clear()
         devices = null
     }
 
@@ -230,14 +231,12 @@ class Model(private val scope: CoroutineScope) {
                 events.remove(m.session)
                 if (place == Place.Task(m.session)) go(Place.Home)
             }
-            is ToApp.Happened -> if (m.session !in catchingUp) {
-                events[m.session]?.let { events[m.session] = it + Event(m.seq, m.time, m.data) }
+            is ToApp.Happened -> if (m.session in events && m.session !in catchingUp) {
+                add(m.session, listOf(Event(m.seq, m.time, m.data)))
             }
             is ToApp.Events -> {
                 catchingUp -= m.session
-                val old = events[m.session].orEmpty()
-                val last = old.lastOrNull()?.seq ?: 0
-                events[m.session] = old + m.events.filter { it.seq > last }
+                add(m.session, m.events)
             }
             is ToApp.Trust -> {
                 trusting = unconfirmed.remove(m.id) as? FromApp.Start
@@ -255,6 +254,14 @@ class Model(private val scope: CoroutineScope) {
             }
             ToApp.Beat -> {}
         }
+    }
+
+    private fun add(session: String, new: List<Event>) {
+        val old = events[session].orEmpty()
+        // A live event can arrive again just after the history that includes it.
+        val last = old.lastOrNull()?.seq ?: 0
+        events[session] = old + new.filter { it.seq > last }
+        new.filter { it.data.text("kind") == "answered" }.forEach { answering -= it.data.text("request") }
     }
 
     private fun catchUp(session: String) {

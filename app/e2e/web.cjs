@@ -31,13 +31,14 @@ const wait = ms => new Promise(ok => setTimeout(ok, ms));
   }).listen(outer, 'localhost');
   for (let i = 0; !/\/#pair=\S+/.test(said); i++) { if (i > 100) throw Error('the host did not start:\n' + said); await wait(100); }
 
-  const browser = await chromium.launch();
+  // Without a UTF-8 locale, Chromium on Linux cannot open files such as note £5.txt.
+  const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } });
   const errors = [];
   let page;
   try {
     page = await browser.newPage({ locale: 'en-GB', deviceScaleFactor: 2, viewport: kind === 'phone' ? { width: 412, height: 915 } : { width: 1280, height: 800 } });
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error' && !cut) errors.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' && !cut && !m.location().url.includes('fonts.gstatic.com')) errors.push(m.text()); });
     let n = 0;
     const shot = name => page.screenshot({ path: path.join(shots, `${kind}-${++n}-${name}.png`) });
     const click = async l => {
@@ -72,6 +73,8 @@ const wait = ms => new Promise(ok => setTimeout(ok, ms));
       await click(button('Start task'));
       await see('Claude wants to');
       await see('touch x');
+      const mine = await page.locator('body').ariaSnapshot();
+      if (mine.split('note £5.txt').length !== 2) throw Error('the message should be shown once');
       await shot('approval');
     });
     await step('answer while the connection is down', async () => {

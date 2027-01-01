@@ -34,8 +34,9 @@ pub const MAX_FILE: u64 = 100 * 1024 * 1024;
 const MAX_FILES: usize = 10;
 const MAX_TEXT: usize = 200_000;
 /// Scripts only from this server. Compose needs WebAssembly, inline styles and
-/// pictures made in memory.
-const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+/// pictures made in memory, and fetches fonts for emoji and for alphabets that
+/// it does not include from Google Fonts.
+const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 type App = Shared<Arc<Hub>>;
 
