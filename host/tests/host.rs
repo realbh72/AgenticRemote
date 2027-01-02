@@ -40,7 +40,8 @@ fn fake() -> PathBuf {
 }
 
 fn launch(dir: &Path, port: u16) -> Child {
-    launch_with(dir, port, &fake())
+    // A relative path, because tasks run in other folders and must still find it.
+    launch_with(dir, port, &Path::new(".").join(fake().file_name().unwrap()))
 }
 
 fn launch_with(dir: &Path, port: u16, claude: &Path) -> Child {
@@ -51,6 +52,7 @@ fn launch_with(dir: &Path, port: u16, claude: &Path) -> Child {
         .arg("--claude")
         .arg(claude)
         .args(["--port", &port.to_string()])
+        .current_dir(fake().parent().unwrap())
         .stdout(Stdio::null())
         .spawn()
         .unwrap();

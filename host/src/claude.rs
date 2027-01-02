@@ -27,7 +27,14 @@ const INSTRUCTIONS: &str = "Use British English spelling, vocabulary and date fo
 /// started at login often have a shorter PATH.
 pub fn find(given: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = given {
-        return Some(p.into());
+        // Each task runs it from another folder, where a relative path would be wrong.
+        // A plain name is still looked for on the PATH.
+        let plain = p.components().count() == 1 && !p.is_file();
+        return if plain {
+            Some(p.into())
+        } else {
+            std::path::absolute(p).ok()
+        };
     }
     let names: &[&str] = if cfg!(windows) {
         &["claude.exe", "claude.cmd"]
@@ -41,6 +48,7 @@ pub fn find(given: Option<&Path>) -> Option<PathBuf> {
     dirs.iter()
         .flat_map(|d| names.iter().map(move |n| d.join(n)))
         .find(|p| p.is_file())
+        .and_then(|p| std::path::absolute(p).ok())
 }
 
 pub async fn version(program: &Path) -> Option<String> {

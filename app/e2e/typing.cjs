@@ -8,6 +8,11 @@ const TEXT = 'What does this "Café £5" file say, in two lines?';
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 const type = (p, t, delay) => p.keyboard.type(t, { delay });
 const fast = gap => async p => { await type(p, TEXT, gap); return TEXT; };
+const focused = () => {
+  let e = document.activeElement;
+  while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+  return !!e?.closest('.compose-backing-field');
+};
 const cases = {
   '10 ms between keys': fast(10), '40 ms between keys': fast(40), '100 ms between keys': fast(100),
   'replace everything, at once': async p => { await type(p, TEXT, 40); await p.keyboard.press('Control+A'); await p.keyboard.press('Backspace'); await type(p, 'bye now', 40); return 'bye now'; },
@@ -20,6 +25,7 @@ const cases = {
 };
 (async () => {
   const host = spawn(program, ['--data', dir, '--web', web, '--port', port], { stdio: ['ignore', 'pipe', 'inherit'] });
+  process.on('exit', () => host.kill());
   let said = '';
   host.stdout.on('data', d => said += d);
   while (!/#pair=\S+/.test(said)) await wait(100);
@@ -31,7 +37,7 @@ const cases = {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message.split('\n')[0]));
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(slow) });
-  let bad = 0;
+  let bad = 0, ready = 0;
   const [mine, parts] = part.split('/').map(Number);
   for (const [name, act] of Object.entries(cases).filter((_, i) => i % parts === mine - 1)) {
     let right = 0, example;
@@ -42,7 +48,13 @@ const cases = {
       await click(page.getByRole('button', { name: 'New task' }).first());
       const box = page.getByRole('textbox').first();
       await click(box);
+      // Nobody types before the cursor appears.
+      const began = Date.now();
+      while (!(await page.evaluate(focused))) { if (Date.now() - began > 10000) throw new Error(`${name}: clicking the box did not put the cursor in it`); await wait(50); }
+      ready = Math.max(ready, Date.now() - began);
       await wait(400);
+      // What the box received, in case some of it goes missing.
+      await page.evaluate(() => { window.heard = []; addEventListener('input', e => heard.push(e.inputType === 'insertText' ? e.data : e.inputType), true); });
       const want = await act(page);
       let got, kept;
       // What was typed is saved, which shows what the app would really send.
@@ -51,15 +63,16 @@ const cases = {
         got = await box.textContent();
         kept = await page.evaluate(() => localStorage.getItem('draft'));
       }
-      if (got === want && kept === want) right++; else example = { got, kept };
+      if (got === want && kept === want) right++; else example = { got, kept, heard: (await page.evaluate(() => heard.join(' '))).slice(-400), cursor: await page.evaluate(focused) };
       await page.evaluate(() => { localStorage.removeItem('draft'); });
     }
     if (right < times) bad++;
     console.log(`${right}/${times}  ${name}`, example ? JSON.stringify(example) : '');
   }
+  console.log(`the cursor took up to ${ready} ms to appear`);
   if (errors.length) console.log(`${errors.length} errors, such as: ${errors[0]}`);
   await browser.close();
   host.kill();
   fs.rmSync(dir, { recursive: true, force: true });
   process.exitCode = bad || errors.length ? 1 : 0;
-})();
+})().catch(e => { console.log(e.message.split('\n')[0]); process.exit(1); });
