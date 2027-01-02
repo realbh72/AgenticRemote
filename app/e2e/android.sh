@@ -23,15 +23,18 @@ trap finish EXIT
 find_it() {
   adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c '
 import re, sys
-want = sys.argv[1]
-for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    a = dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", node))
-    if want in (a.get("class"),) or want in a.get("text", "") or want in a.get("content-desc", ""):
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", a["bounds"]))
-        print((x1 + x2) // 2, (y1 + y2) // 2)
-        break
-else:
-    sys.exit(1)' "$1"
+from xml.etree import ElementTree
+want, whole = sys.argv[1], len(sys.argv) > 2
+dump = sys.stdin.read()
+found = []
+for node in ElementTree.fromstring(dump[:dump.rindex(">") + 1].encode()).iter("node"):
+    texts = [node.get("text", ""), node.get("content-desc", "")]
+    if node.get("class") == want or want in texts or not whole and any(want in t for t in texts):
+        found.append([int(n) for n in re.findall(r"\d+", node.get("bounds"))])
+if not found:
+    sys.exit(1)
+x1, y1, x2, y2 = found[0]
+print((x1 + x2) // 2, (y1 + y2) // 2)' "$@" 2>/dev/null
 }
 see() { for _ in $(seq 30); do at=$(find_it "$1") && return; sleep 0.5; done; echo "never saw: $1"; return 1; }
 tap() { see "$1"; sleep 0.5; at=$(find_it "$1"); adb shell input tap $at; sleep 0.7; }
@@ -47,14 +50,9 @@ see 'Connect to your computer'; shot connect
 tap android.widget.EditText
 adb shell input text "'localhost/#pair=$code'"
 sleep 1
-tap 'Connect' # The title also matches, and does nothing.
-adb shell input keyevent KEYCODE_BACK || true # Put the keyboard away.
+adb shell input keyevent KEYCODE_BACK # Put the keyboard away.
 sleep 1
-at=$(adb exec-out uiautomator dump /dev/tty | python3 -c '
-import re, sys
-nodes = [n for n in re.findall(r"<node [^>]*>", sys.stdin.read()) if "text=\"Connect\"" in n]
-x1, y1, x2, y2 = map(int, re.findall(r"\d+", re.search(r"bounds=\"([^\"]*)\"", nodes[-1])[1]))
-print((x1 + x2) // 2, (y1 + y2) // 2)')
+at=$(find_it 'Connect' whole) # The title contains the word too.
 adb shell input tap $at
 see 'Nothing here yet'; shot empty; step 'pairing'
 tap 'New task'

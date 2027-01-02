@@ -55,7 +55,13 @@ private fun Approval(r: Request.Approval, enabled: Boolean, answer: (Decision) -
     val more = r.app?.let { stringResource(Res.string.allow_app, it) }
         ?: r.rules?.let { stringResource(Res.string.allow_rule, it.joinToString(", ")) }
     if (more != null) {
-        TextButton({ answer(Decision.Session) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled) { Text(more) }
+        TextButton(
+            { answer(Decision.Session) },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            enabled,
+            // The usual colour can be hard to read on this card with a wallpaper's colours.
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+        ) { Text(more) }
     }
 }
 

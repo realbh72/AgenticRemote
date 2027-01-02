@@ -35,6 +35,12 @@ const cases = {
   const click = async l => { await l.waitFor({ state: 'attached' }); await wait(400); const b = await l.boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
   await page.getByText('Nothing here yet').first().waitFor({ state: 'attached', timeout: 30000 });
   const errors = [];
+  await page.addInitScript(() => {
+    window.events = [];
+    for (const k of ['pointerdown', 'pointerup', 'focusin', 'focusout', 'resize']) {
+      addEventListener(k, e => events.push(`${Math.round(performance.now())}:${k}:${e.composedPath()[0].className || e.composedPath()[0].tagName}${e.clientY ? '@' + e.clientX + ',' + e.clientY : ''}`), true);
+    }
+  });
   page.on('pageerror', e => errors.push(e.message.split('\n')[0]));
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(slow) });
   let bad = 0, ready = 0;
@@ -50,7 +56,13 @@ const cases = {
       await click(box);
       // Nobody types before the cursor appears.
       const began = Date.now();
-      while (!(await page.evaluate(focused))) { if (Date.now() - began > 10000) throw new Error(`${name}: clicking the box did not put the cursor in it`); await wait(50); }
+      while (!(await page.evaluate(focused))) { 
+        if (Date.now() - began > 5000) {
+          if (fs.existsSync('shots')) await page.screenshot({ path: 'shots/typing-problem.png' });
+          throw new Error(`${name}, try ${i + 1}: clicking the box did not put the cursor in it. ${await page.evaluate(() => events.join(' '))}`);
+        }
+        await wait(50);
+      }
       ready = Math.max(ready, Date.now() - began);
       await wait(400);
       // What the box received, in case some of it goes missing.
