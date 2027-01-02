@@ -5,12 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -66,30 +69,45 @@ private fun Main(model: Model) {
                 else Detail(model, wide = false, Modifier.fillMaxSize())
             }
         }
+        Reconnecting(model, Modifier.align(Alignment.TopCenter).padding(horizontal = 64.dp, vertical = 10.dp))
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     TrustDialog(model)
 }
 
-/** Problems that affect everything. */
+/** Problems that stay until something is done on the computer. */
 @Composable
 private fun Banner(model: Model) {
-    val w = model.welcome
+    val w = model.welcome ?: return
     val text = when {
-        !model.online -> stringResource(Res.string.reconnecting)
-        w != null && w.version != PROTOCOL -> stringResource(Res.string.newer_host)
-        w != null && w.claude == null -> stringResource(Res.string.no_claude, w.host)
+        w.version != PROTOCOL -> stringResource(Res.string.newer_host)
+        w.claude == null -> stringResource(Res.string.no_claude, w.host)
         else -> return
     }
+    Notice(text, Modifier.fillMaxWidth(), RectangleShape)
+}
+
+/**
+ * Comes and goes at any moment, so it lies over the title instead of moving the
+ * page: a tap must never land on a different button from the one aimed at.
+ */
+@Composable
+private fun Reconnecting(model: Model, modifier: Modifier) {
     // A moment without a connection is normal, for example when a phone wakes.
-    val shown by produceState(model.online, text) { delay(1500); value = true }
-    if (!shown) return
-    Surface(
-        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-    ) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+    val shown by produceState(false, model.online) {
+        value = false
+        if (!model.online) { delay(1500); value = true }
     }
+    if (shown) Notice(stringResource(Res.string.reconnecting), modifier, CircleShape)
+}
+
+@Composable
+private fun Notice(text: String, modifier: Modifier, shape: Shape) = Surface(
+    modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    shape,
+    MaterialTheme.colorScheme.tertiaryContainer,
+) {
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable

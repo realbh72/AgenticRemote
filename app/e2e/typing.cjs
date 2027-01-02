@@ -24,7 +24,8 @@ const cases = {
   'a line in the middle': async p => { await type(p, 'onetwo', 40); await wait(300); for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowLeft'); await wait(300); await p.keyboard.press('Enter'); await type(p, 'and ', 40); return 'one\nand two'; },
 };
 (async () => {
-  const host = spawn(program, ['--data', dir, '--web', web, '--port', port], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const host = spawn(program, ['--data', dir, '--claude', path.resolve(program), // Any program with a version: no task is started.
+     '--web', web, '--port', port], { stdio: ['ignore', 'pipe', 'inherit'] });
   process.on('exit', () => host.kill());
   let said = '';
   host.stdout.on('data', d => said += d);

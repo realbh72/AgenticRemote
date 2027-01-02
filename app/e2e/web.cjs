@@ -78,9 +78,14 @@ const wait = ms => new Promise(ok => setTimeout(ok, ms));
       await shot('approval');
     });
     await step('answer while the connection is down', async () => {
+      const before = await button('Allow once').boundingBox();
       cut = true;
       for (const s of open) s.destroy();
       await see('Not connected');
+      await wait(500);
+      // Or a tap could land on a different button from the one aimed at.
+      const after = await button('Allow once').boundingBox();
+      if (before.y !== after.y) throw Error(`the buttons moved by ${after.y - before.y} when the connection was lost`);
       await click(button('Allow once'));
       await wait(1000);
       await shot('offline');
