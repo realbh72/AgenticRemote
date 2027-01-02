@@ -43,6 +43,9 @@ step() { echo "ok  $1"; }
 adb reverse tcp:7717 tcp:7717
 adb install -r "$apk" >/dev/null
 adb shell settings put secure show_ime_with_hard_keyboard 0
+# The emulator's own home screen can freeze on a slow computer, and the message about
+# it covers the app. If our app freezes or stops, the steps below fail anyway.
+adb shell settings put global hide_error_dialogs 1
 for _ in $(seq 50); do grep -q 'Code:' "$dir/out" && break; sleep 0.2; done
 code=$(sed -n 's/^ *Code: *//p' "$dir/out")
 adb shell am start -W -n remote.agentic.app/.MainActivity >/dev/null
